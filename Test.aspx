@@ -36,15 +36,17 @@
                     <asp:GridView ID="gvReports" runat="server" AutoGenerateColumns="False" CssClass="report-grid" GridLines="None"
                         DataKeyNames="処理ID" OnRowDataBound="gvReports_RowDataBound" ClientIDMode="Static">
                         <Columns>
-                            <asp:TemplateField HeaderText="No">
-                                <ItemTemplate><%# Container.DataItemIndex + 1 %></ItemTemplate>
-                            </asp:TemplateField>
                             <asp:TemplateField HeaderText="選択">
                                 <ItemTemplate>
-                                    <asp:CheckBox ID="chkSelect" runat="server" />
+                                    <div class="report-select">
+                                        <span class="report-no"><%# Container.DataItemIndex + 1 %></span>
+                                        <asp:CheckBox ID="chkSelect" runat="server" />
+                                    </div>
                                 </ItemTemplate>
                             </asp:TemplateField>
-                            <asp:BoundField DataField="タイトル" HeaderText="タイトル" />
+                            <asp:BoundField DataField="タイトル" HeaderText="タイトル">
+                                <ItemStyle CssClass="report-title" />
+                            </asp:BoundField>
                             <asp:TemplateField HeaderText="抽出条件">
                                 <ItemTemplate>
                                     <asp:PlaceHolder ID="phConditions" runat="server" />
@@ -52,7 +54,7 @@
                             </asp:TemplateField>
                             <asp:TemplateField HeaderText="作成データ">
                                 <ItemTemplate>
-                                    <span class="output-filename" data-filename='<%# Eval("ファイル") %>'></span>
+                                    <span class="output-filename" data-filename='<%#: Eval("ファイル") %>'></span>
                                 </ItemTemplate>
                             </asp:TemplateField>
                         </Columns>

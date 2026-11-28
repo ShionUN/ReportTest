@@ -5,14 +5,12 @@
     var rows = grid.getElementsByTagName('tr');
 
     for (var i = 1; i < rows.length; i++) {
-        var cells = rows[i].cells;
-        if (cells.length < 5) continue;
-
-        var filenameElement = cells[4].querySelector('.output-filename');
+        var row = rows[i];
+        var filenameElement = row.querySelector('.output-filename');
         if (!filenameElement) continue;
 
         var filename = filenameElement.getAttribute('data-filename') || '';
-        var items = cells[3].querySelectorAll('.condition-item');
+        var items = row.querySelectorAll('.condition-item');
         var prefix = '';
 
         if (items.length === 1) {
@@ -42,17 +40,14 @@
 
 function updateSelectionSummary() {
     var grid = document.getElementById('gvReports');
+    if (!grid) return;
     var summary = document.getElementById('selectionSummary');
     var rows = grid.getElementsByTagName('tr');
     var selected = [];
 
     for (var i = 1; i < rows.length; i++) {
         var row = rows[i];
-        var cells = row.cells;
-
-        if (cells.length < 4) continue;
-
-        var checkbox = cells[1].querySelector('input[type="checkbox"]');
+        var checkbox = row.querySelector('input[type="checkbox"]');
         var checked = checkbox && checkbox.checked;
 
         if (checked) {
@@ -63,9 +58,9 @@ function updateSelectionSummary() {
 
         if (!checked) continue;
 
-        var title = cells[2].textContent.trim();
+        var title = row.querySelector('.report-title').textContent.trim();
         var conditions = [];
-        var items = cells[3].querySelectorAll('.condition-item');
+        var items = row.querySelectorAll('.condition-item');
 
         for (var j = 0; j < items.length; j++) {
             var item = items[j];
@@ -78,7 +73,7 @@ function updateSelectionSummary() {
             var value = control.value;
 
             if (control.tagName.toLowerCase() === 'select') {
-                value = control.options[control.selectedIndex].text;
+                value = control.selectedIndex >= 0 ? control.options[control.selectedIndex].text : '';
 
                 if (control.value === '') {
                     value = '';
@@ -104,90 +99,106 @@ function updateSelectionSummary() {
     }
 }
 
+var DOWNLOAD_POLL_INTERVAL = 1000;
+var DOWNLOAD_TIMEOUT = 60000;
 var downloading = false;
-var downloadTimer = null;
+
+function setDownloadState(active, label) {
+    downloading = active;
+
+    var button = document.getElementById('btnDownload');
+
+    if (active) {
+        button.classList.add('downloading');
+    } else {
+        button.classList.remove('downloading');
+    }
+
+    button.value = label;
+
+    document.getElementById('btnExecProc').disabled = active;
+}
 
 function preventDoubleDownload() {
     if (downloading) return false;
 
     var msg = document.getElementById('lblMessage');
+    msg.textContent = '';
+    msg.className = 'message';
 
-    if (msg) {
-        msg.textContent = '';
-        msg.className = 'message';
-    }
-
-    downloading = true;
-
-    document.getElementById('btnDownload').classList.add('downloading');
-    document.getElementById('btnDownload').value = '帳票作成中...';
-    document.getElementById('btnExecProc').disabled = true;
+    setDownloadState(true, '帳票作成中...');
 
     return true;
 }
 
-function startDownloads(batchId, tokens) {
-    downloading = true;
-
-    document.getElementById('btnDownload').classList.add('downloading');
-    document.getElementById('btnDownload').value = 'ダウンロード中...';
+function startDownloads(batchId, reportIds) {
+    setDownloadState(true, 'ダウンロード中...');
 
     var index = 0;
 
     function downloadNext() {
-        // 全件終了
-        if (index >= tokens.length) {
+        if (index >= reportIds.length) {
             finishDownload();
             return;
         }
 
-        var token = tokens[index];
-        var cookieName = 'download_' + token;
-        var startTime = new Date().getTime();
-
-        // ダウンロード用iframe
-        var iframe = document.createElement('iframe');
-        iframe.style.display = 'none';
-        iframe.src = 'Download.ashx?batch=' + encodeURIComponent(batchId) + '&token=' + encodeURIComponent(token);
-        document.body.appendChild(iframe);
-
-        // ダウンロードレスポンスの確認
-        downloadTimer = setInterval(function () {
-            var status = getCookie(cookieName);
-
-            if (status === 'ready') {
-                clearInterval(downloadTimer);
-                downloadTimer = null;
-
-                deleteCookie(cookieName);
-                index++;
-                downloadNext();
-            } else if (status === 'error') {
-                deleteCookie(cookieName);
-                finishDownload('ダウンロードに失敗しました。');
-            } else if (
-                new Date().getTime() - startTime > 60000) {
-                finishDownload('ダウンロードの応答がタイムアウトしました。');
+        downloadReport(batchId, reportIds[index], function (message) {
+            if (message) {
+                finishDownload(message);
+                return;
             }
-        }, 1000);
+
+            index++;
+            downloadNext();
+        });
     }
 
     downloadNext();
 }
 
+function downloadReport(batchId, reportId, callback) {
+    var cookieName = 'download_' + batchId + '_' + reportId;
+
+    deleteCookie(cookieName);
+
+    var iframe = document.createElement('iframe');
+    iframe.style.display = 'none';
+    iframe.src = 'Download.ashx?batch=' + encodeURIComponent(batchId) + '&report=' + encodeURIComponent(reportId);
+
+    document.body.appendChild(iframe);
+
+    waitForDownload(cookieName, callback);
+}
+
+function waitForDownload(cookieName, callback) {
+    var startTime = new Date().getTime();
+
+    function checkStatus() {
+        var status = getCookie(cookieName);
+
+        if (status === 'ready') {
+            deleteCookie(cookieName);
+            callback();
+        } else if (status === 'error') {
+            deleteCookie(cookieName);
+            callback('ダウンロードに失敗しました。');
+        } else if (new Date().getTime() - startTime >= DOWNLOAD_TIMEOUT) {
+            deleteCookie(cookieName);
+            callback('ダウンロードの応答がタイムアウトしました。');
+        } else {
+            setTimeout(checkStatus, DOWNLOAD_POLL_INTERVAL);
+        }
+    }
+
+    setTimeout(checkStatus, DOWNLOAD_POLL_INTERVAL);
+}
+
 function finishDownload(message) {
-    clearInterval(downloadTimer);
-    downloadTimer = null;
-
-    downloading = false;
-
-    document.getElementById('btnDownload').classList.remove('downloading');
-    document.getElementById('btnDownload').value = 'ダウンロード';
-    document.getElementById('btnExecProc').disabled = false;
+    setDownloadState(false, 'ダウンロード');
+    updateSelectionSummary();
 
     if (message) {
         var msg = document.getElementById('lblMessage');
-
         msg.textContent = message;
         msg.className = 'message error';
     }
@@ -208,7 +219,8 @@ function getCookie(name) {
 }
 
 function deleteCookie(name) {
-    document.cookie = name + '=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    document.cookie = name
+        + '=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
 }
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -229,6 +241,20 @@ document.addEventListener('DOMContentLoaded', function () {
             updateSelectionSummary();
         }
     });
+
+    var cells = grid.querySelectorAll('td:first-child, td:nth-child(2)');
+
+    for (var i = 0; i < cells.length; i++) {
+        cells[i].addEventListener('click', function (e) {
+            var checkbox = this.parentNode.querySelector('input[type="checkbox"]');
+
+            if (!checkbox || checkbox.disabled || e.target === checkbox) {
+                return;
+            }
+
+            checkbox.click();
+        });
+    }
 
     updateSelectionSummary();
     updateOutputFileNames();

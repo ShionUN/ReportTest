@@ -4,6 +4,13 @@ Imports System.Web.Script.Serialization
 Public Class Test
     Inherits System.Web.UI.Page
 
+    Private Const TestUserId As String = "user001"
+    Private Const TestDepartment As String = "120"
+    Private Const OptionsSessionKey As String = "ReportOptions"
+    Private Const ReportsSessionKey As String = "Reports"
+    Private Const ConditionsSessionKey As String = "ReportConditions"
+    Private Const ActiveSessionKey As String = "ReportPageActive"
+
     Private _repository As ReportRepository
 
     Private ReadOnly Property Repository As ReportRepository
@@ -16,27 +23,15 @@ Public Class Test
         End Get
     End Property
 
-    Private _reports As List(Of ReportDef)
-
     Private ReadOnly Property Reports As List(Of ReportDef)
         Get
-            If _reports Is Nothing Then
-                _reports = Repository.GetReports()
-            End If
-
-            Return _reports
+            Return DirectCast(Session(ReportsSessionKey), List(Of ReportDef))
         End Get
     End Property
 
-    Private _conditionDefinitions As List(Of ConditionDef)
-
     Private ReadOnly Property ConditionDefinitions As List(Of ConditionDef)
         Get
-            If _conditionDefinitions Is Nothing Then
-                _conditionDefinitions = Repository.GetConditionDefinitions()
-            End If
-
-            Return _conditionDefinitions
+            Return DirectCast(Session(ConditionsSessionKey), List(Of ConditionDef))
         End Get
     End Property
 
@@ -47,17 +42,22 @@ Public Class Test
         End If
 
         ' PostBack時にSessionが失われていたら処理しない
-        If IsPostBack AndAlso Session("ReportPageActive") Is Nothing Then
+        If IsPostBack AndAlso (Session(ActiveSessionKey) Is Nothing OrElse
+                               Session(ReportsSessionKey) Is Nothing OrElse
+                               Session(ConditionsSessionKey) Is Nothing OrElse
+                               Session(OptionsSessionKey) Is Nothing) Then
 
             Response.Redirect(Request.Url.AbsolutePath & "?timeout=1", True)
             Return
-
         End If
 
-        ' 新規表示時は候補キャッシュを初期化
+        ' 新規表示時は帳票定義・条件定義・候補キャッシュを初期化
         If Not IsPostBack Then
-            Session("ReportOptions") = New Dictionary(Of String, List(Of String))
-            Session("ReportPageActive") = True
+            Session.Remove(ActiveSessionKey)
+            Session(ReportsSessionKey) = Repository.GetReports(TestDepartment)
+            Session(ConditionsSessionKey) = Repository.GetConditionDefinitions()
+            Session(OptionsSessionKey) = New Dictionary(Of String, List(Of String))
+            Session(ActiveSessionKey) = True
         End If
 
         ' Initで毎回同じ構成を生成し、ポストバック値の復元に間に合わせる。
@@ -67,7 +67,7 @@ Public Class Test
         dt.Columns.Add("ファイル", GetType(String))
 
         For Each report In Reports.Where(Function(r) Not r.Discontinued).OrderBy(Function(r) r.OrderNo)
-            dt.Rows.Add(report.Id, report.Title, report.FileName)
+            dt.Rows.Add(report.Id, report.Title, report.FileName & report.GetExtension())
         Next
 
         gvReports.DataSource = dt
@@ -76,10 +76,8 @@ Public Class Test
 
     Protected Sub Page_Load(ByVal sender As Object, ByVal e As System.EventArgs) Handles Me.Load
         If Not IsPostBack AndAlso Request.QueryString("timeout") = "1" Then
-
             lblMessage.CssClass = "message error"
-            lblMessage.Text =
-                "セッションの有効期限が切れました。再度メニューからアクセスしてください。"
+            lblMessage.Text = "セッションの有効期限が切れました。再度メニューからアクセスしてください。"
 
             pnlActionBar.Visible = False
             pnlReportList.Visible = False
@@ -90,7 +88,6 @@ Public Class Test
 
     ' ダウンロード処理：全帳票生成後に個別ダウンロード
     Protected Sub btnDownload_Click(sender As Object, e As EventArgs)
-
         lblMessage.Text = String.Empty
         lblMessage.CssClass = "message"
 
@@ -126,13 +123,12 @@ Public Class Test
                 })
             Next
 
-            PrepareDownloads(targets)
+            PrepareDownloads(targets, TestUserId) ' テスト用。本番では認証済みユーザーIDを渡す
 
         Catch ex As Exception
             System.Diagnostics.Trace.TraceError(ex.ToString())
             ShowDownloadError("帳票の作成に失敗しました。")
         End Try
-
     End Sub
 
     ' ダウンロード対象（画面内でのみ使用）
@@ -154,7 +150,6 @@ Public Class Test
     End Function
 
     Protected Sub gvReports_RowDataBound(sender As Object, e As GridViewRowEventArgs)
-
         If e.Row.RowType <> DataControlRowType.DataRow Then
             Return
         End If
@@ -174,43 +169,10 @@ Public Class Test
             .CssClass = "condition-list"
         }
 
-        For Each def In GetConditions(report).OrderBy(Function(c) c.No)
+        For Each def In GetConditions(report)
 
-            Dim controlId As String = "cond_" & def.No.ToString()
-
-            ' 入力コントロールを生成
-            Dim inputControl As WebControl = Nothing
-
-            Select Case def.InputType
-
-                Case 1
-                    ' DropDownList
-                    Dim ddl As New DropDownList With {
-                        .ID = controlId,
-                        .ClientIDMode = ClientIDMode.AutoID
-                    }
-
-                    For Each value As String In GetCachedDistinctValues(report, def)
-                        ddl.Items.Add(New ListItem(FormatOption(def.FieldName, value), value))
-                    Next
-
-                    inputControl = ddl
-
-                Case 2
-                    ' TextBox
-                    Dim tb As New TextBox With {
-                        .ID = controlId,
-                        .ClientIDMode = ClientIDMode.AutoID,
-                        .MaxLength = def.Length,
-                        .TextMode = TextBoxMode.Phone
-                    }
-
-                    inputControl = tb
-
-                Case Else
-                    Throw New InvalidOperationException("未対応の入力タイプです: " & def.InputType.ToString())
-
-            End Select
+            Dim controlId As String = GetConditionControlId(def)
+            Dim inputControl As WebControl = CreateConditionControl(report, def, controlId)
 
             ' 条件項目
             Dim item As New Panel With {
@@ -233,11 +195,43 @@ Public Class Test
         Next
 
         ph.Controls.Add(wrapper)
-
     End Sub
 
-    Private Function GetConditions(report As ReportDef) As List(Of ConditionDef)
+    Private Function CreateConditionControl(report As ReportDef, def As ConditionDef, controlId As String) As WebControl
+        Select Case def.InputType
+            Case 1
+                ' DropDownList
+                Dim ddl As New DropDownList With {
+                    .ID = controlId,
+                    .ClientIDMode = ClientIDMode.AutoID
+                }
 
+                For Each value As String In GetCachedDistinctValues(report, def)
+                    ddl.Items.Add(New ListItem(FormatOption(def.FieldName, value), value))
+                Next
+
+                Return ddl
+            Case 2
+                ' TextBox
+                Dim tb As New TextBox With {
+                    .ID = controlId,
+                    .ClientIDMode = ClientIDMode.AutoID,
+                    .MaxLength = def.Length,
+                    .TextMode = TextBoxMode.Phone
+                }
+
+                Return tb
+
+            Case Else
+                Throw New InvalidOperationException("未対応の入力タイプです: " & def.InputType.ToString())
+        End Select
+    End Function
+
+    Private Shared Function GetConditionControlId(def As ConditionDef) As String
+        Return "cond_" & def.No.ToString()
+    End Function
+
+    Private Function GetConditions(report As ReportDef) As List(Of ConditionDef)
         If Not report.Multiple Then
 
             Return New List(Of ConditionDef) From {
@@ -258,7 +252,6 @@ Public Class Test
             Where(Function(c) c.ReportId = report.Id).
             OrderBy(Function(c) c.No).
             ToList()
-
     End Function
 
     Private Function FormatOption(fieldName As String, value As String) As String
@@ -278,7 +271,6 @@ Public Class Test
     End Function
 
     Private Function GetTemplatePath(report As ReportDef) As String
-
         If Not report.ExcelType.HasValue Then
             Throw New InvalidOperationException("CSV帳票にテンプレートはありません。")
         End If
@@ -287,73 +279,38 @@ Public Class Test
             Throw New InvalidOperationException("ビュー名の形式が不正です。")
         End If
 
-        Dim extension As String
-
-        Select Case report.ExcelType.Value
-            Case 1
-                extension = ".xlsx"
-            Case 2
-                extension = ".xlsm"
-            Case Else
-                Throw New InvalidOperationException("未対応のEXCEL種類です。")
-        End Select
+        Dim extension As String = report.GetExtension()
 
         Dim templateName As String = report.ViewName.Substring(3) & extension
+        Dim templatePath As String = Server.MapPath("~/App_Data/ExcelTemplates/" & templateName)
 
-        Dim path As String = Server.MapPath("~/ExcelTemplates/" & templateName)
-
-        If Not File.Exists(path) Then
-            Throw New FileNotFoundException("Excelテンプレートが見つかりません。", path)
+        If Not File.Exists(templatePath) Then
+            Throw New FileNotFoundException("Excelテンプレートが見つかりません。", templatePath)
         End If
 
-        Return path
-
+        Return templatePath
     End Function
-
 
     Private Function GetDownloadFileName(report As ReportDef, conditions As Dictionary(Of String, String)) As String
-
-        Dim fileName As New System.Text.StringBuilder()
+        Dim parts As New List(Of String)
 
         For Each def In GetConditions(report)
-
-            If Not def.Required Then
-                Continue For
-            End If
-
             Dim value As String = Nothing
 
-            If conditions.TryGetValue(def.FieldName, value) Then
-                fileName.Append(If(value, ""))
+            If conditions.TryGetValue(def.FieldName, value) AndAlso
+                Not String.IsNullOrWhiteSpace(value) Then
+                parts.Add(value)
             End If
-
         Next
 
-        ' T_MK.ファイル
-        fileName.Append(report.FileName)
+        parts.Add(report.FileName)
 
-        ' 拡張子
-        If Not report.ExcelType.HasValue Then
-            fileName.Append(".csv")
+        Dim separator As String = If(report.Multiple, "_", "")
 
-        ElseIf report.ExcelType.Value = 1 Then
-            fileName.Append(".xlsx")
-
-        ElseIf report.ExcelType.Value = 2 Then
-            fileName.Append(".xlsm")
-
-        Else
-            Throw New InvalidOperationException("未対応のEXCEL種類です。")
-
-        End If
-
-        Return fileName.ToString()
-
+        Return String.Join(separator, parts) & report.GetExtension()
     End Function
 
-
     Private Function ValidateCondition(def As ConditionDef, value As String) As String
-
         ' 必須チェック
         If def.Required AndAlso String.IsNullOrWhiteSpace(value) Then
             Return def.FieldName & "は必須です。"
@@ -366,7 +323,6 @@ Public Class Test
 
         ' TextBoxのみチェック
         If def.InputType = 2 Then
-
             ' 最大桁数チェック
             If value.Length > def.Length Then
                 Return def.FieldName & "は" &
@@ -374,24 +330,21 @@ Public Class Test
             End If
 
             ' 半角数字のみ許可
-            If Not System.Text.RegularExpressions.Regex.IsMatch(value, "^[0-9]+$") Then
+            If Not System.Text.RegularExpressions.Regex.IsMatch(value, "\A[0-9]+\z") Then
 
                 Return def.FieldName & "は半角数字で入力してください。"
             End If
-
         End If
 
         Return Nothing
-
     End Function
 
     Private Function GetCachedDistinctValues(report As ReportDef, def As ConditionDef) As List(Of String)
-
-        Dim cache = TryCast(Session("ReportOptions"), Dictionary(Of String, List(Of String)))
+        Dim cache = TryCast(Session(OptionsSessionKey), Dictionary(Of String, List(Of String)))
 
         If cache Is Nothing Then
             cache = New Dictionary(Of String, List(Of String))
-            Session("ReportOptions") = cache
+            Session(OptionsSessionKey) = cache
         End If
 
         Dim key As String = report.Id & "_" & def.No
@@ -401,24 +354,18 @@ Public Class Test
         End If
 
         Return cache(key)
-
     End Function
 
     Protected Sub btnExecProc_Click(sender As Object, e As EventArgs)
 
     End Sub
 
-
     Private Sub ShowDownloadError(message As String)
-
         lblMessage.CssClass = "message error"
-        lblMessage.Text = message
-
+        lblMessage.Text = Server.HtmlEncode(message)
     End Sub
 
-
-    Private Function GetSelectedConditions(selectedRow As GridViewRow,
-                                           report As ReportDef) As Dictionary(Of String, String)
+    Private Function GetSelectedConditions(selectedRow As GridViewRow, report As ReportDef) As Dictionary(Of String, String)
 
         Dim ph = CType(selectedRow.FindControl("phConditions"), PlaceHolder)
 
@@ -426,16 +373,18 @@ Public Class Test
 
         For Each def In GetConditions(report)
 
-            Dim ctrl = FindChild(ph, "cond_" & def.No.ToString())
+            Dim ctrl = FindChild(ph, GetConditionControlId(def))
 
             Dim value As String = ""
 
+            If ctrl Is Nothing Then
+                Throw New InvalidOperationException("抽出条件のコントロールが見つかりません。")
+            End If
+
             If TypeOf ctrl Is DropDownList Then
                 value = CType(ctrl, DropDownList).SelectedValue
-
             ElseIf TypeOf ctrl Is TextBox Then
                 value = CType(ctrl, TextBox).Text.Trim()
-
             End If
 
             Dim errorMessage As String = ValidateCondition(def, value)
@@ -444,130 +393,84 @@ Public Class Test
                 ShowDownloadError(report.Title & "：" & errorMessage)
                 ctrl.Focus()
                 Return Nothing
-
             End If
 
             conditions(def.FieldName) = value
-
         Next
 
         Return conditions
-
     End Function
 
-
-
-    Private Function CreateReportFile(report As ReportDef,
-                                      conditions As Dictionary(Of String, String),
-                                      ms As MemoryStream) As Boolean
+    Private Function CreateReportFile(report As ReportDef, conditions As Dictionary(Of String, String), output As Stream) As Boolean
 
         ' DBから帳票データを取得
-        Dim dt As DataTable =
-        Repository.GetReportData(report, conditions, GetConditions(report))
+        Dim dt As DataTable = Repository.GetReportData(report, conditions, GetConditions(report))
 
         ' 0件チェック
         If dt.Rows.Count = 0 Then
             ShowDownloadError(report.Title & "：該当データがありません。")
             Return False
-
         End If
 
         ' CSV／Excel生成
         If Not report.ExcelType.HasValue Then
-            CsvCommon.CreateCsv(dt, ms)
-
+            CsvCommon.CreateCsv(dt, output)
         Else
             Dim templatePath As String = GetTemplatePath(report)
-            ExcelCommon.CreateExcel(templatePath, report.Title, conditions("基準日"), dt, ms)
-
+            ExcelCommon.CreateExcel(templatePath, dt, output)
         End If
 
         Return True
-
     End Function
 
+    Private Sub PrepareDownloads(targets As List(Of DownloadTarget), userId As String)
+        DownloadCommon.RemoveExpiredBatches(Session)
 
-    Private Sub PrepareDownloads(targets As List(Of DownloadTarget))
+        Dim batchId As String = DownloadCommon.CreateBatchId()
+        Dim sessionKey As String = DownloadCommon.GetSessionKey(batchId)
 
-        Dim batchId As String = Guid.NewGuid().ToString("N")
+        If Session(sessionKey) IsNot Nothing Then
+            ShowDownloadError("時間をおいて再度実行してください。")
+            Return
+        End If
 
-        Dim directoryPath As String =
-            Server.MapPath("~/App_Data/Downloads/" & batchId)
-
-        Dim files As New Dictionary(Of String, String)
-        Dim tokens As New List(Of String)
-
+        Dim directoryPath As String = Server.MapPath(DownloadCommon.DirectoryVirtualPath)
+        Dim files As New Dictionary(Of String, DownloadFileInfo)
+        Dim reportIds As New List(Of String)
+        Dim createdPaths As New List(Of String)
         Dim prepared As Boolean = False
 
         Try
             Directory.CreateDirectory(directoryPath)
 
-            ' 帳票を1件ずつ生成
             For Each target In targets
+                Dim reportId As String = target.Report.Id
+                Dim physicalName As String = DownloadCommon.GetPhysicalName(userId, batchId, reportId, target.FileName)
+                Dim filePath As String = Path.Combine(directoryPath, physicalName)
 
-                Dim token As String = Guid.NewGuid().ToString("N")
+                Using fs As New FileStream(filePath, FileMode.CreateNew)
+                    createdPaths.Add(filePath)
 
-                Dim filePath As String =
-                    Path.Combine(directoryPath, token)
-
-                Using ms As New MemoryStream()
-
-                    If Not CreateReportFile(
-                        target.Report,
-                        target.Conditions,
-                        ms) Then
-
-                        Return
-
-                    End If
-
-                    ms.Position = 0
-
-                    Using fs As FileStream = File.Create(filePath)
-                        ms.CopyTo(fs)
-                    End Using
-
+                    If Not CreateReportFile(target.Report, target.Conditions, fs) Then Return
                 End Using
 
-                files.Add(token, target.FileName)
-                tokens.Add(token)
-
+                files.Add(reportId, New DownloadFileInfo With {
+                    .PhysicalName = physicalName,
+                    .FileName = target.FileName
+                })
+                reportIds.Add(reportId)
             Next
 
-            ' 全帳票の生成成功後にSessionへ登録
-            Session("Download_" & batchId) = files
-
-            ' ダウンロード開始
+            DownloadCommon.RegisterBatch(Session, batchId, files)
             Dim serializer As New JavaScriptSerializer()
-
-            Dim script As String =
-                "startDownloads(" &
-                serializer.Serialize(batchId) & "," &
-                serializer.Serialize(tokens) & ");"
-
-            ClientScript.RegisterStartupScript(
-                Me.GetType(),
-                "startDownloads",
-                script,
-                True)
-
+            Dim script As String = "startDownloads(" & serializer.Serialize(batchId) & "," & serializer.Serialize(reportIds) & ");"
+            ClientScript.RegisterStartupScript(Me.GetType(), "startDownloads", script, True)
             prepared = True
-
         Finally
-
-            ' 途中で失敗した場合は一時ファイルを削除
             If Not prepared Then
-
-                Session.Remove("Download_" & batchId)
-
-                If Directory.Exists(directoryPath) Then
-                    Directory.Delete(directoryPath, True)
-                End If
-
+                DownloadCommon.RemoveBatch(Session, batchId)
+                DownloadCommon.DeleteFiles(createdPaths)
             End If
-
         End Try
-
     End Sub
-
 End Class

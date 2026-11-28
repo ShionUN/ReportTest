@@ -132,7 +132,6 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="css\style.css" />
-    <Content Include="Global.asax" />
     <Content Include="js\core.js" />
     <Content Include="Test.aspx" />
     <Content Include="Web.config" />
@@ -140,15 +139,13 @@
   <ItemGroup>
     <Compile Include="Common\CsvCommon.vb" />
     <Compile Include="Common\DownloadCommon.vb" />
+    <Compile Include="Common\ExcelCommon.vb" />
     <Compile Include="Data\ReportRepository.vb" />
     <Compile Include="Download.ashx.vb">
       <DependentUpon>Download.ashx</DependentUpon>
     </Compile>
-    <Compile Include="ExcelEdit\ExcelCommon.vb" />
-    <Compile Include="Global.asax.vb">
-      <DependentUpon>Global.asax</DependentUpon>
-    </Compile>
     <Compile Include="Models\ConditionDef.vb" />
+    <Compile Include="Models\DownloadFileInfo.vb" />
     <Compile Include="Models\ReportDef.vb" />
     <Compile Include="My Project\AssemblyInfo.vb" />
     <Compile Include="My Project\Application.Designer.vb">
@@ -186,9 +183,9 @@
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
-    <Content Include="ExcelTemplates\ABC10002.xlsx" />
-    <Content Include="ExcelTemplates\ABC10001.xlsx" />
     <Content Include="Download.ashx" />
+    <Content Include="App_Data\ExcelTemplates\ABC10001.xlsm" />
+    <Content Include="App_Data\ExcelTemplates\ABC10002.xlsm" />
     <None Include="My Project\Application.myapp">
       <Generator>MyApplicationCodeGenerator</Generator>
       <LastGenOutput>Application.Designer.vb</LastGenOutput>

@@ -10,4 +10,14 @@
     Public Property Department As String
     Public Property OwnerDepartment As Integer
     Public Property Discontinued As Boolean
+    Public Function GetExtension() As String
+        If Not ExcelType.HasValue Then Return ".csv"
+
+        Select Case ExcelType.Value
+            Case 1, 2
+                Return ".xlsm"
+            Case Else
+                Throw New InvalidOperationException("未対応のEXCEL種類です。")
+        End Select
+    End Function
 End Class
