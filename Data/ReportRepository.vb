@@ -225,7 +225,7 @@ Public Class ReportRepository
         Return dt
     End Function
 
-    Private Function QuoteSqlIdentifier(value As String) As String
+    Private Shared Function QuoteSqlIdentifier(value As String) As String
         If String.IsNullOrWhiteSpace(value) OrElse value.Length > 128 Then
             Throw New ArgumentException("SQL識別子が不正です。")
         End If

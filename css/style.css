@@ -13,8 +13,8 @@ form {
 }
 
 body {
-    background: #f4f3f0;
-    color: #333333;
+    background: #edf1f5;
+    color: #404850;
     font-family: sans-serif;
     font-size: 17px;
 }
@@ -70,9 +70,8 @@ h1 {
     flex-shrink: 0;
     margin-bottom: 10px;
     padding: 8px 12px;
-    background: #ffffff;
-    border: 1px solid #dfddd9;
-    border-radius: 4px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
 }
 
     .action-bar > *:not(:last-child) {
@@ -96,7 +95,7 @@ h1 {
     flex-shrink: 0;
     min-height: 44px;
     padding: 9px 20px;
-    border-radius: 4px;
+    border-radius: 3px;
     font-family: inherit;
     font-size: 15px;
     font-weight: bold;
@@ -122,13 +121,12 @@ h1 {
 
 /* ストアド実行ボタン */
 .stored-button {
-    background: #ffffff;
+    background: #fafbfc;
     border: 1px solid #999fa6;
-    color: #333333;
 }
 
     .stored-button:hover:not(:disabled) {
-        background: #f4f4f4;
+        background: #e8eef5;
         border-color: #356da3;
     }
 
@@ -173,8 +171,8 @@ h1 {
     flex: 1;
     min-height: 0;
     overflow: auto;
-    background: #ffffff;
-    border: 1px solid #929eaa;
+    background: #f8fafc;
+    border: 1px solid #94a3b8;
 }
 
 /* ========================================
@@ -186,7 +184,7 @@ h1 {
     min-width: 900px;
     border-collapse: separate;
     border-spacing: 0;
-    background: #ffffff;
+    background: #f8fafc;
     font-size: 16px;
 }
 
@@ -199,16 +197,12 @@ h1 {
         vertical-align: middle;
     }
 
-        /* 右端・最下行は一覧領域の外枠を使用 */
+    /* 最初の列だけ右線なし*/
 
-        .report-grid th:last-child,
-        .report-grid td:last-child {
+        .report-grid th:first-child,
+        .report-grid td:first-child {
             border-right: 0;
         }
-
-    .report-grid tr:last-child td {
-        border-bottom: 0;
-    }
 
     /* ヘッダー */
 
@@ -216,30 +210,20 @@ h1 {
         position: sticky;
         top: -1px;
         z-index: 2;
-        background: #e9e7e3;
+        background: #e2e8f0;
         text-align: left;
         white-space: nowrap;
-        border-bottom: 2px solid #b5bec7;
+        border-bottom: 2px solid #b5c0ce;
     }
 
     /* 行の操作状態 */
 
     .report-grid tr:hover:not(.selected-row) {
-        background: #f6f5f2;
+        background: #e8eef5;
     }
 
     .report-grid tr.selected-row {
-        background: #e1e8ef;
-    }
-
-    /* No・チェック列 */
-
-    .report-grid th:first-child {
-        text-align: center;
-    }
-
-    .report-grid td:first-child {
-        cursor: pointer;
+        background: #dbeafe;
     }
 
 .report-select {
@@ -258,18 +242,43 @@ h1 {
     line-height: 20px;
 }
 
+/* No・チェック列 */
+
+.report-grid th:first-child {
+    width: 1%;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.report-grid td:first-child {
+    white-space: nowrap;
+    cursor: pointer;
+}
+
 /* タイトル */
 
 .report-grid td:nth-child(2) {
-    min-width: 180px;
     font-weight: bold;
     cursor: pointer;
 }
 
+/* 抽出条件 */
+
+.report-grid th:nth-child(3) {
+    width: 1%;
+}
+
+.report-grid td:nth-child(3) {
+    white-space: nowrap;
+}
+
 /* 作成データ */
 
+.report-grid th:nth-child(4) {
+    width: 35%;
+}
+
 .report-grid td:nth-child(4) {
-    color: #404850;
     word-wrap: break-word;
     overflow-wrap: anywhere;
 }
@@ -309,7 +318,6 @@ h1 {
 
 .condition-label {
     margin-bottom: 2px;
-    color: #404850;
     font-size: 15px;
 }
 
@@ -328,7 +336,7 @@ h1 {
     height: 34px;
     max-width: 100%;
     padding: 0 0 0 8px;
-    background: #ffffff;
+    background: #fafbfc;
     border: 1px solid #9ca9b5;
     border-radius: 3px;
     font-family: inherit;

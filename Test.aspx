@@ -14,7 +14,7 @@
         <div class="page-layout">
             <div class="header">
                 <div class="header-inner">
-                    <h1>帳票出力</h1>
+                    <h1>帳票出力システム</h1>
                 </div>
             </div>
 
@@ -36,7 +36,7 @@
                     <asp:GridView ID="gvReports" runat="server" AutoGenerateColumns="False" CssClass="report-grid" GridLines="None"
                         DataKeyNames="処理ID" OnRowDataBound="gvReports_RowDataBound" ClientIDMode="Static">
                         <Columns>
-                            <asp:TemplateField HeaderText="選択">
+                            <asp:TemplateField HeaderText="">
                                 <ItemTemplate>
                                     <div class="report-select">
                                         <span class="report-no"><%# Container.DataItemIndex + 1 %></span>

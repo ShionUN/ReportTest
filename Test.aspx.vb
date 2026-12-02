@@ -150,6 +150,10 @@ Public Class Test
     End Function
 
     Protected Sub gvReports_RowDataBound(sender As Object, e As GridViewRowEventArgs)
+        If e.Row.RowType = DataControlRowType.Header Then
+            e.Row.Cells(0).Attributes("aria-label") = "選択"
+        End If
+
         If e.Row.RowType <> DataControlRowType.DataRow Then
             Return
         End If
@@ -254,14 +258,14 @@ Public Class Test
             ToList()
     End Function
 
-    Private Function FormatOption(fieldName As String, value As String) As String
+    Private Shared Function FormatOption(fieldName As String, value As String) As String
         If fieldName = "基準日" AndAlso value.Length = 8 Then
             Return value.Substring(0, 4) & "/" & value.Substring(4, 2) & "/" & value.Substring(6, 2)
         End If
         Return value
     End Function
 
-    Private Function FindChild(parent As Control, id As String) As Control
+    Private Shared Function FindChild(parent As Control, id As String) As Control
         For Each child As Control In parent.Controls
             If child.ID = id Then Return child
             Dim found = FindChild(child, id)
@@ -310,7 +314,7 @@ Public Class Test
         Return String.Join(separator, parts) & report.GetExtension()
     End Function
 
-    Private Function ValidateCondition(def As ConditionDef, value As String) As String
+    Private Shared Function ValidateCondition(def As ConditionDef, value As String) As String
         ' 必須チェック
         If def.Required AndAlso String.IsNullOrWhiteSpace(value) Then
             Return def.FieldName & "は必須です。"

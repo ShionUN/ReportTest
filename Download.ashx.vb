@@ -1,8 +1,4 @@
-﻿Imports System
-Imports System.IO
-Imports System.Web
-Imports System.Web.SessionState
-Imports System.Collections.Generic
+﻿Imports System.IO
 
 Public Class Download
     Implements IHttpHandler

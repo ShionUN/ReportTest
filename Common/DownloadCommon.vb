@@ -1,6 +1,5 @@
 ﻿Imports System.IO
 Imports System.Globalization
-Imports System.Web.SessionState
 
 Public NotInheritable Class DownloadCommon
     Private Sub New()

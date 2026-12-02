@@ -33,7 +33,6 @@ Public NotInheritable Class CsvCommon
                 writer.WriteLine(String.Join(",", values))
             Next
 
-            writer.Flush()
         End Using
     End Sub
 
