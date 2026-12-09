@@ -13,7 +13,7 @@
         var items = row.querySelectorAll('.condition-item');
         var prefix = '';
 
-        if (items.length === 1) {
+        if (row.getAttribute('data-multiple') !== '1') {
             // 単一条件：基準日の選択値を表示
             var ddl = items[0].querySelector('select');
 

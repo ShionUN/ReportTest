@@ -1,39 +1,15 @@
 ﻿Imports System.IO
 Imports System.Web.Script.Serialization
+Imports WebT1.ReportDataSet
+Imports WebT1.ReportDataSetTableAdapters
 
 Public Class Test
     Inherits System.Web.UI.Page
 
     Private Const TestUserId As String = "user001"
     Private Const TestDepartment As String = "120"
-    Private Const OptionsSessionKey As String = "ReportOptions"
-    Private Const ReportsSessionKey As String = "Reports"
-    Private Const ConditionsSessionKey As String = "ReportConditions"
-    Private Const ActiveSessionKey As String = "ReportPageActive"
 
-    Private _repository As ReportRepository
-
-    Private ReadOnly Property Repository As ReportRepository
-        Get
-            If _repository Is Nothing Then
-                _repository = New ReportRepository()
-            End If
-
-            Return _repository
-        End Get
-    End Property
-
-    Private ReadOnly Property Reports As List(Of ReportDef)
-        Get
-            Return DirectCast(Session(ReportsSessionKey), List(Of ReportDef))
-        End Get
-    End Property
-
-    Private ReadOnly Property ConditionDefinitions As List(Of ConditionDef)
-        Get
-            Return DirectCast(Session(ConditionsSessionKey), List(Of ConditionDef))
-        End Get
-    End Property
+    Private ReadOnly Repository As New ReportRepository()
 
     Protected Sub Page_Init(sender As Object, e As EventArgs) Handles Me.Init
         ' タイムアウト後の表示では帳票を初期化しない
@@ -41,36 +17,28 @@ Public Class Test
             Return
         End If
 
-        ' PostBack時にSessionが失われていたら処理しない
-        If IsPostBack AndAlso (Session(ActiveSessionKey) Is Nothing OrElse
-                               Session(ReportsSessionKey) Is Nothing OrElse
-                               Session(ConditionsSessionKey) Is Nothing OrElse
-                               Session(OptionsSessionKey) Is Nothing) Then
+        ' 新規表示時は帳票定義・条件定義・候補キャッシュを初期化
+        If Not IsPostBack Then
+            Using ta As New ReportsTableAdapter()
+                Session("Reports") = ta.GetData(TestDepartment)
+            End Using
 
+            Using ta As New ConditionsTableAdapter()
+                Session("Conditions") = ta.GetData()
+            End Using
+
+            Session("Options") = New Dictionary(Of String, List(Of String))
+
+        ElseIf (Session("Reports") Is Nothing OrElse
+                Session("Conditions") Is Nothing OrElse
+                Session("Options") Is Nothing) Then
             Response.Redirect(Request.Url.AbsolutePath & "?timeout=1", True)
+
             Return
         End If
 
-        ' 新規表示時は帳票定義・条件定義・候補キャッシュを初期化
-        If Not IsPostBack Then
-            Session.Remove(ActiveSessionKey)
-            Session(ReportsSessionKey) = Repository.GetReports(TestDepartment)
-            Session(ConditionsSessionKey) = Repository.GetConditionDefinitions()
-            Session(OptionsSessionKey) = New Dictionary(Of String, List(Of String))
-            Session(ActiveSessionKey) = True
-        End If
-
         ' Initで毎回同じ構成を生成し、ポストバック値の復元に間に合わせる。
-        Dim dt As New DataTable()
-        dt.Columns.Add("処理ID", GetType(String))
-        dt.Columns.Add("タイトル", GetType(String))
-        dt.Columns.Add("ファイル", GetType(String))
-
-        For Each report In Reports.Where(Function(r) Not r.Discontinued).OrderBy(Function(r) r.OrderNo)
-            dt.Rows.Add(report.Id, report.Title, report.FileName & report.GetExtension())
-        Next
-
-        gvReports.DataSource = dt
+        gvReports.DataSource = Session("Reports")
         gvReports.DataBind()
     End Sub
 
@@ -86,12 +54,152 @@ Public Class Test
         End If
     End Sub
 
+    Protected Sub gvReports_RowDataBound(sender As Object, e As GridViewRowEventArgs)
+        If e.Row.RowType = DataControlRowType.Header Then
+            e.Row.Cells(0).Attributes("aria-label") = "選択"
+        End If
+
+        If e.Row.RowType <> DataControlRowType.DataRow Then
+            Return
+        End If
+
+        ' 対象帳票
+
+        Dim rowView As DataRowView = DirectCast(e.Row.DataItem, DataRowView)
+        Dim report As ReportsRow = DirectCast(rowView.Row, ReportsRow)
+
+        ' 複数条件区分をdata属性に設定
+        e.Row.Attributes("data-multiple") = report.複数条件区分.ToString()
+
+        ' チェックボックスのアクセシビリティ対応
+        Dim chk As CheckBox = DirectCast(e.Row.FindControl("chkSelect"), CheckBox)
+        chk.InputAttributes("aria-label") = report.タイトル & "を選択"
+
+        ' 抽出条件の配置先
+        Dim ph As PlaceHolder = DirectCast(e.Row.FindControl("phConditions"), PlaceHolder)
+
+        Dim wrapper As New Panel With {
+            .CssClass = "condition-list"
+        }
+
+        For Each def In GetConditions(report)
+
+            Dim controlId As String = "cond_" & def.No.ToString()
+            Dim inputControl As WebControl = CreateConditionControl(report, def, controlId)
+
+            ' 条件項目
+            Dim item As New Panel With {
+                .CssClass = "condition-item"
+            }
+
+            ' ラベル
+            Dim caption As New Label With {
+                .CssClass = "condition-label",
+                .AssociatedControlID = controlId,
+                .Text = Server.HtmlEncode(def.項目名) &
+                If(def.必須区分 = 1, " <span class=""required"">*</span>", "")
+            }
+
+            item.Controls.Add(caption)
+            item.Controls.Add(inputControl)
+
+            wrapper.Controls.Add(item)
+
+        Next
+
+        ph.Controls.Add(wrapper)
+    End Sub
+
+    Private Function GetConditions(report As ReportsRow) As List(Of ConditionsRow)
+        Dim result As New List(Of ConditionsRow)
+
+        If report.複数条件区分 = "0" Then
+            Dim dt As New ConditionsDataTable()
+            Dim def As ConditionsRow = dt.NewConditionsRow()
+
+            def.処理ID = report.処理ID
+            def.No = 1
+            def.項目名 = "基準日"
+            def.指定区分 = 1
+            def.必須区分 = 1
+            def.表示順 = 2
+            def.桁数 = 0
+
+            result.Add(def)
+
+        Else
+            Dim conditions As ConditionsDataTable =
+                DirectCast(Session("Conditions"), ConditionsDataTable)
+
+            For Each def As ConditionsRow In conditions
+                If def.処理ID = report.処理ID Then
+                    result.Add(def)
+                End If
+            Next
+
+        End If
+
+        Return result
+    End Function
+
+    Private Function CreateConditionControl(report As ReportsRow, def As ConditionsRow, controlId As String) As WebControl
+        Select Case def.指定区分
+            Case 1
+                ' DropDownList
+                Dim ddl As New DropDownList With {
+                    .ID = controlId
+                }
+
+                ' DDL候補値をSessionに保持し、DBへの再問い合わせを防ぐ
+                Dim cache As Dictionary(Of String, List(Of String)) =
+                    DirectCast(Session("Options"), Dictionary(Of String, List(Of String)))
+
+                Dim key As String = report.処理ID & "_" & def.No.ToString()
+
+                If Not cache.ContainsKey(key) Then
+                    cache(key) = Repository.GetDistinctValues(report, def)
+                End If
+
+                ' DDL候補値を設定する（基準日は表示形式のみ変更）
+                For Each value As String In cache(key)
+                    Dim text As String = value
+
+                    If def.項目名 = "基準日" AndAlso value.Length = 8 Then
+                        text = value.Insert(6, "/").Insert(4, "/")
+                    End If
+
+                    ddl.Items.Add(New ListItem(text, value))
+                Next
+
+                Return ddl
+
+            Case 2
+                ' TextBox
+                Dim tb As New TextBox With {
+                    .ID = controlId,
+                    .MaxLength = def.桁数,
+                    .TextMode = TextBoxMode.Phone
+                }
+
+                Return tb
+
+            Case Else
+                Throw New InvalidOperationException("未対応の入力タイプです: " & def.指定区分.ToString())
+
+        End Select
+    End Function
+
     ' ダウンロード処理：全帳票生成後に個別ダウンロード
     Protected Sub btnDownload_Click(sender As Object, e As EventArgs)
         lblMessage.Text = String.Empty
         lblMessage.CssClass = "message"
 
-        Dim selectedRows = GetSelectedRows()
+        Dim selectedRows As New List(Of GridViewRow)
+
+        For Each row As GridViewRow In gvReports.Rows
+            Dim chk = DirectCast(row.FindControl("chkSelect"), CheckBox)
+            If chk.Checked Then selectedRows.Add(row)
+        Next
 
         If selectedRows.Count = 0 Then
             ShowDownloadError("ダウンロードする帳票を選択してください。")
@@ -99,13 +207,16 @@ Public Class Test
         End If
 
         Try
+            Dim reports As ReportsDataTable =
+                DirectCast(Session("Reports"), ReportsDataTable)
+
             ' 送信前に全帳票の条件とファイル名を確認する
             Dim targets As New List(Of DownloadTarget)
             Dim usedNames As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
 
             For Each row As GridViewRow In selectedRows
                 Dim reportId As String = Convert.ToString(gvReports.DataKeys(row.RowIndex).Value)
-                Dim report = Reports.First(Function(r) r.Id = reportId)
+                Dim report As ReportsRow = reports.FindBy処理ID(reportId)
                 Dim conditions = GetSelectedConditions(row, report)
 
                 If conditions Is Nothing Then Return
@@ -131,253 +242,12 @@ Public Class Test
         End Try
     End Sub
 
-    ' ダウンロード対象（画面内でのみ使用）
-    Private Class DownloadTarget
-        Public Property Report As ReportDef
-        Public Property Conditions As Dictionary(Of String, String)
-        Public Property FileName As String
-    End Class
-
-    Private Function GetSelectedRows() As List(Of GridViewRow)
-        Dim rows As New List(Of GridViewRow)
-
-        For Each row As GridViewRow In gvReports.Rows
-            Dim chk = TryCast(row.FindControl("chkSelect"), CheckBox)
-            If chk IsNot Nothing AndAlso chk.Checked Then rows.Add(row)
-        Next
-
-        Return rows
-    End Function
-
-    Protected Sub gvReports_RowDataBound(sender As Object, e As GridViewRowEventArgs)
-        If e.Row.RowType = DataControlRowType.Header Then
-            e.Row.Cells(0).Attributes("aria-label") = "選択"
-        End If
-
-        If e.Row.RowType <> DataControlRowType.DataRow Then
-            Return
-        End If
-
-        ' 対象帳票
-        Dim reportId As String = Convert.ToString(DataBinder.Eval(e.Row.DataItem, "処理ID"))
-        Dim report = Reports.First(Function(r) r.Id = reportId)
-
-        ' チェックボックスのアクセシビリティ対応
-        Dim chk = CType(e.Row.FindControl("chkSelect"), CheckBox)
-        chk.InputAttributes("aria-label") = report.Title & "を選択"
-
-        ' 抽出条件の配置先
-        Dim ph = CType(e.Row.FindControl("phConditions"), PlaceHolder)
-
-        Dim wrapper As New Panel With {
-            .CssClass = "condition-list"
-        }
-
-        For Each def In GetConditions(report)
-
-            Dim controlId As String = GetConditionControlId(def)
-            Dim inputControl As WebControl = CreateConditionControl(report, def, controlId)
-
-            ' 条件項目
-            Dim item As New Panel With {
-                .CssClass = "condition-item"
-            }
-
-            ' ラベル
-            Dim caption As New Label With {
-                .CssClass = "condition-label",
-                .AssociatedControlID = controlId,
-                .Text = Server.HtmlEncode(def.FieldName) &
-                If(def.Required, " <span class=""required"">*</span>", "")
-            }
-
-            item.Controls.Add(caption)
-            item.Controls.Add(inputControl)
-
-            wrapper.Controls.Add(item)
-
-        Next
-
-        ph.Controls.Add(wrapper)
-    End Sub
-
-    Private Function CreateConditionControl(report As ReportDef, def As ConditionDef, controlId As String) As WebControl
-        Select Case def.InputType
-            Case 1
-                ' DropDownList
-                Dim ddl As New DropDownList With {
-                    .ID = controlId,
-                    .ClientIDMode = ClientIDMode.AutoID
-                }
-
-                For Each value As String In GetCachedDistinctValues(report, def)
-                    ddl.Items.Add(New ListItem(FormatOption(def.FieldName, value), value))
-                Next
-
-                Return ddl
-            Case 2
-                ' TextBox
-                Dim tb As New TextBox With {
-                    .ID = controlId,
-                    .ClientIDMode = ClientIDMode.AutoID,
-                    .MaxLength = def.Length,
-                    .TextMode = TextBoxMode.Phone
-                }
-
-                Return tb
-
-            Case Else
-                Throw New InvalidOperationException("未対応の入力タイプです: " & def.InputType.ToString())
-        End Select
-    End Function
-
-    Private Shared Function GetConditionControlId(def As ConditionDef) As String
-        Return "cond_" & def.No.ToString()
-    End Function
-
-    Private Function GetConditions(report As ReportDef) As List(Of ConditionDef)
-        If Not report.Multiple Then
-
-            Return New List(Of ConditionDef) From {
-            New ConditionDef With {
-                .ReportId = report.Id,
-                .No = 1,
-                .FieldName = "基準日",
-                .InputType = 1,
-                .Required = True,
-                .SortDirection = 2,
-                .Length = 0
-            }
-        }
-
-        End If
-
-        Return ConditionDefinitions.
-            Where(Function(c) c.ReportId = report.Id).
-            OrderBy(Function(c) c.No).
-            ToList()
-    End Function
-
-    Private Shared Function FormatOption(fieldName As String, value As String) As String
-        If fieldName = "基準日" AndAlso value.Length = 8 Then
-            Return value.Substring(0, 4) & "/" & value.Substring(4, 2) & "/" & value.Substring(6, 2)
-        End If
-        Return value
-    End Function
-
-    Private Shared Function FindChild(parent As Control, id As String) As Control
-        For Each child As Control In parent.Controls
-            If child.ID = id Then Return child
-            Dim found = FindChild(child, id)
-            If found IsNot Nothing Then Return found
-        Next
-        Return Nothing
-    End Function
-
-    Private Function GetTemplatePath(report As ReportDef) As String
-        If Not report.ExcelType.HasValue Then
-            Throw New InvalidOperationException("CSV帳票にテンプレートはありません。")
-        End If
-
-        If Not report.ViewName.StartsWith("VW_", StringComparison.OrdinalIgnoreCase) Then
-            Throw New InvalidOperationException("ビュー名の形式が不正です。")
-        End If
-
-        Dim extension As String = report.GetExtension()
-
-        Dim templateName As String = report.ViewName.Substring(3) & extension
-        Dim templatePath As String = Server.MapPath("~/App_Data/ExcelTemplates/" & templateName)
-
-        If Not File.Exists(templatePath) Then
-            Throw New FileNotFoundException("Excelテンプレートが見つかりません。", templatePath)
-        End If
-
-        Return templatePath
-    End Function
-
-    Private Function GetDownloadFileName(report As ReportDef, conditions As Dictionary(Of String, String)) As String
-        Dim parts As New List(Of String)
-
-        For Each def In GetConditions(report)
-            Dim value As String = Nothing
-
-            If conditions.TryGetValue(def.FieldName, value) AndAlso
-                Not String.IsNullOrWhiteSpace(value) Then
-                parts.Add(value)
-            End If
-        Next
-
-        parts.Add(report.FileName)
-
-        Dim separator As String = If(report.Multiple, "_", "")
-
-        Return String.Join(separator, parts) & report.GetExtension()
-    End Function
-
-    Private Shared Function ValidateCondition(def As ConditionDef, value As String) As String
-        ' 必須チェック
-        If def.Required AndAlso String.IsNullOrWhiteSpace(value) Then
-            Return def.FieldName & "は必須です。"
-        End If
-
-        ' 未入力の任意項目はチェック不要
-        If String.IsNullOrEmpty(value) Then
-            Return Nothing
-        End If
-
-        ' TextBoxのみチェック
-        If def.InputType = 2 Then
-            ' 最大桁数チェック
-            If value.Length > def.Length Then
-                Return def.FieldName & "は" &
-                   def.Length.ToString() & "桁以内で入力してください。"
-            End If
-
-            ' 半角数字のみ許可
-            If Not System.Text.RegularExpressions.Regex.IsMatch(value, "\A[0-9]+\z") Then
-
-                Return def.FieldName & "は半角数字で入力してください。"
-            End If
-        End If
-
-        Return Nothing
-    End Function
-
-    Private Function GetCachedDistinctValues(report As ReportDef, def As ConditionDef) As List(Of String)
-        Dim cache = TryCast(Session(OptionsSessionKey), Dictionary(Of String, List(Of String)))
-
-        If cache Is Nothing Then
-            cache = New Dictionary(Of String, List(Of String))
-            Session(OptionsSessionKey) = cache
-        End If
-
-        Dim key As String = report.Id & "_" & def.No
-
-        If Not cache.ContainsKey(key) Then
-            cache(key) = Repository.GetDistinctValues(report, def)
-        End If
-
-        Return cache(key)
-    End Function
-
-    Protected Sub btnExecProc_Click(sender As Object, e As EventArgs)
-
-    End Sub
-
-    Private Sub ShowDownloadError(message As String)
-        lblMessage.CssClass = "message error"
-        lblMessage.Text = Server.HtmlEncode(message)
-    End Sub
-
-    Private Function GetSelectedConditions(selectedRow As GridViewRow, report As ReportDef) As Dictionary(Of String, String)
-
-        Dim ph = CType(selectedRow.FindControl("phConditions"), PlaceHolder)
-
+    Private Function GetSelectedConditions(selectedRow As GridViewRow, report As ReportsRow) As Dictionary(Of String, String)
         Dim conditions As New Dictionary(Of String, String)
 
         For Each def In GetConditions(report)
 
-            Dim ctrl = FindChild(ph, GetConditionControlId(def))
+            Dim ctrl As Control = selectedRow.FindControl("cond_" & def.No.ToString())
 
             Dim value As String = ""
 
@@ -394,37 +264,63 @@ Public Class Test
             Dim errorMessage As String = ValidateCondition(def, value)
 
             If errorMessage IsNot Nothing Then
-                ShowDownloadError(report.Title & "：" & errorMessage)
+                ShowDownloadError(report.タイトル & "：" & errorMessage)
                 ctrl.Focus()
                 Return Nothing
             End If
 
-            conditions(def.FieldName) = value
+            conditions(def.項目名) = value
         Next
 
         Return conditions
     End Function
 
-    Private Function CreateReportFile(report As ReportDef, conditions As Dictionary(Of String, String), output As Stream) As Boolean
-
-        ' DBから帳票データを取得
-        Dim dt As DataTable = Repository.GetReportData(report, conditions, GetConditions(report))
-
-        ' 0件チェック
-        If dt.Rows.Count = 0 Then
-            ShowDownloadError(report.Title & "：該当データがありません。")
-            Return False
+    Private Shared Function ValidateCondition(def As ConditionsRow, value As String) As String
+        ' 必須チェック
+        If def.必須区分 = 1 AndAlso String.IsNullOrWhiteSpace(value) Then
+            Return def.項目名 & "は必須です。"
         End If
 
-        ' CSV／Excel生成
-        If Not report.ExcelType.HasValue Then
-            CsvCommon.CreateCsv(dt, output)
-        Else
-            Dim templatePath As String = GetTemplatePath(report)
-            ExcelCommon.CreateExcel(templatePath, dt, output)
+        ' 未入力の任意項目はチェック不要
+        If String.IsNullOrEmpty(value) Then
+            Return Nothing
         End If
 
-        Return True
+        ' TextBoxのみチェック
+        If def.指定区分 = 2 Then
+            ' 最大桁数チェック
+            If value.Length > def.桁数 Then
+                Return def.項目名 & "は" &
+                   def.桁数.ToString() & "桁以内で入力してください。"
+            End If
+
+            ' 半角数字のみ許可
+            If Not System.Text.RegularExpressions.Regex.IsMatch(value, "\A[0-9]+\z") Then
+
+                Return def.項目名 & "は半角数字で入力してください。"
+            End If
+        End If
+
+        Return Nothing
+    End Function
+
+    Private Function GetDownloadFileName(report As ReportsRow, conditions As Dictionary(Of String, String)) As String
+        Dim parts As New List(Of String)
+
+        For Each def In GetConditions(report)
+            Dim value As String = Nothing
+
+            If conditions.TryGetValue(def.項目名, value) AndAlso
+                Not String.IsNullOrWhiteSpace(value) Then
+                parts.Add(value)
+            End If
+        Next
+
+        parts.Add(report.ファイル)
+
+        Dim separator As String = If(report.複数条件区分 = "1", "_", "")
+
+        Return String.Join(separator, parts) & If(report.EXCEL種類 = 0, ".csv", ".xlsm")
     End Function
 
     Private Sub PrepareDownloads(targets As List(Of DownloadTarget), userId As String)
@@ -445,10 +341,8 @@ Public Class Test
         Dim prepared As Boolean = False
 
         Try
-            Directory.CreateDirectory(directoryPath)
-
             For Each target In targets
-                Dim reportId As String = target.Report.Id
+                Dim reportId As String = target.Report.処理ID
                 Dim physicalName As String = DownloadCommon.GetPhysicalName(userId, batchId, reportId, target.FileName)
                 Dim filePath As String = Path.Combine(directoryPath, physicalName)
 
@@ -477,4 +371,59 @@ Public Class Test
             End If
         End Try
     End Sub
+
+    Private Function CreateReportFile(report As ReportsRow, conditions As Dictionary(Of String, String), output As Stream) As Boolean
+
+        ' DBから帳票データを取得
+        Dim dt As DataTable = Repository.GetReportData(report, conditions)
+
+        ' 0件チェック
+        If dt.Rows.Count = 0 Then
+            ShowDownloadError(report.タイトル & "：該当データがありません。")
+            Return False
+        End If
+
+        ' CSV／Excel生成
+        If report.EXCEL種類 = 0 Then
+            CsvCommon.CreateCsv(dt, output)
+        Else
+            Dim templatePath As String = GetTemplatePath(report)
+            ExcelCommon.CreateExcel(templatePath, dt, output)
+        End If
+
+        Return True
+    End Function
+
+    Private Function GetTemplatePath(report As ReportsRow) As String
+        If report.EXCEL種類 = 0 Then
+            Throw New InvalidOperationException("CSV帳票にテンプレートはありません。")
+        End If
+
+        Dim extension As String = If(report.EXCEL種類 = 0, ".csv", ".xlsm")
+        Dim templateName As String = "ABC" & report.処理ID & extension
+        Dim templatePath As String = Server.MapPath("~/App_Data/ExcelTemplates/" & templateName)
+
+        If Not File.Exists(templatePath) Then
+            Throw New FileNotFoundException("Excelテンプレートが見つかりません。", templatePath)
+        End If
+
+        Return templatePath
+    End Function
+
+    Private Sub ShowDownloadError(message As String)
+        lblMessage.CssClass = "message error"
+        lblMessage.Text = Server.HtmlEncode(message)
+    End Sub
+
+    Protected Sub btnExecProc_Click(sender As Object, e As EventArgs)
+
+    End Sub
+
+    ' ダウンロード対象（画面内でのみ使用）
+    Private Class DownloadTarget
+        Public Property Report As ReportsRow
+        Public Property Conditions As Dictionary(Of String, String)
+        Public Property FileName As String
+    End Class
+
 End Class

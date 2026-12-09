@@ -54,7 +54,8 @@
                             </asp:TemplateField>
                             <asp:TemplateField HeaderText="作成データ">
                                 <ItemTemplate>
-                                    <span class="output-filename" data-filename='<%#: Eval("ファイル") %>'></span>
+                                    <span class="output-filename" data-filename='<%#: Eval("ファイル").ToString() &
+                                            If(Convert.ToByte(Eval("EXCEL種類")) = 1, ".xlsm", ".csv") %>'> %>'></span>
                                 </ItemTemplate>
                             </asp:TemplateField>
                         </Columns>
