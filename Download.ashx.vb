@@ -27,21 +27,23 @@ Public Class Download
 
         ' Sessionからダウンロード情報を取得
         Dim sessionKey As String = DownloadCommon.GetSessionKey(batchId)
-        Dim files = TryCast(context.Session(sessionKey), Dictionary(Of String, DownloadFileInfo))
+        Dim files As Dictionary(Of String, String) = TryCast(context.Session(sessionKey), Dictionary(Of String, String))
 
-        Dim fileInfo As DownloadFileInfo = Nothing
+        Dim fileName As String = Nothing
 
         ' ダウンロード権限チェック
         If files Is Nothing OrElse
-           Not files.TryGetValue(reportId, fileInfo) Then
+           Not files.TryGetValue(reportId, fileName) Then
 
             SetDownloadError(context, batchId, reportId, 403)
             Return
         End If
 
+        Dim userId As String = Convert.ToString(context.Session("UserId"))
+        Dim tempFileName As String = DownloadCommon.GetTempFileName(userId, batchId, reportId, fileName)
+
         ' 一時ファイルのパスを取得
-        Dim filePath As String = Path.Combine(context.Server.MapPath(DownloadCommon.DirectoryVirtualPath), fileInfo.PhysicalName)
-        Dim fileName As String = fileInfo.FileName
+        Dim filePath As String = Path.Combine(context.Server.MapPath(DownloadCommon.DirectoryVirtualPath), tempFileName)
 
         ' ファイル存在チェック
         If Not File.Exists(filePath) Then
@@ -91,6 +93,5 @@ Public Class Download
         Get
             Return False
         End Get
-
     End Property
 End Class

@@ -1,46 +1,37 @@
-﻿/* ========================================
-   1. 基本設定
-======================================== */
+﻿/* 基本設定 */
 * {
     box-sizing: border-box;
 }
 
-html,
-body,
-form {
+html, body, form {
     height: 100%;
     margin: 0;
 }
 
 body {
     background: #edf1f5;
-    color: #404850;
+    color: #333;
     font-family: sans-serif;
-    font-size: 17px;
+    font-size: 16px;
 }
 
-/* ========================================
-   2. ページレイアウト
-======================================== */
-
+/* ページレイアウト */
 .page-layout {
     display: flex;
     flex-direction: column;
     height: 100%;
-    min-height: 0;
 }
 
 .header {
-    flex-shrink: 0;
     background: #525e6b;
-    color: #ffffff;
-    border-bottom: 1px solid #46515e;
+    color: #fff;
+    flex-shrink: 0;
 }
 
 .header-inner {
     max-width: 1150px;
     margin: 0 auto;
-    padding: 6px 24px;
+    padding: 8px 24px;
 }
 
 h1 {
@@ -59,173 +50,124 @@ h1 {
     padding: 12px 16px;
 }
 
-/* ========================================
-   3. 操作バー
-======================================== */
-
+/* 操作バー */
 .action-bar {
     display: flex;
-    min-width: 900px;
     align-items: center;
     flex-shrink: 0;
-    margin-bottom: 10px;
-    padding: 8px 12px;
-    background: #f8fafc;
-    border: 1px solid #cbd5e1;
+    min-width: 900px;
+    padding: 8px;
+    background: #fff;
+    border: 1px solid #bbb;
 }
-
-    .action-bar > *:not(:last-child) {
-        margin-right: 16px;
-    }
 
 .selection-summary {
     flex: 1;
-    min-width: 0;
-    font-size: 15px;
+    margin: 0 16px;
     font-weight: bold;
-    overflow-wrap: break-word;
 }
 
-/* ========================================
-   4. ボタン共通
-======================================== */
+/* ボタン */
 .download-button,
 .stored-button {
-    display: inline-block;
-    flex-shrink: 0;
-    min-height: 44px;
-    padding: 9px 20px;
-    border-radius: 3px;
-    font-family: inherit;
-    font-size: 15px;
-    font-weight: bold;
+    padding: 10px 20px;
+    border: 1px solid #999;
+    background: #fff;
+    font: inherit;
     cursor: pointer;
+    flex-shrink: 0;
 }
 
-/* ダウンロードボタン */
 .download-button {
     background: #356da3;
-    border: 1px solid #356da3;
-    color: #ffffff;
+    color: #fff;
 }
 
-    .download-button:hover:not(:disabled) {
-        background: #285780;
-        border-color: #285780;
-    }
-
-    .download-button.downloading {
-        opacity: 0.7;
-        cursor: wait;
-    }
-
-/* ストアド実行ボタン */
-.stored-button {
-    background: #fafbfc;
-    border: 1px solid #999fa6;
-}
-
-    .stored-button:hover:not(:disabled) {
-        background: #e8eef5;
-        border-color: #356da3;
-    }
-
-    /* 無効状態 */
     .download-button:disabled,
     .stored-button:disabled {
-        background: #e8e8e8;
-        border-color: #c5cbd1;
-        color: #787f86;
+        background: #ddd;
+        color: #888;
         cursor: default;
     }
 
-/* ========================================
-   5. メッセージ
-======================================== */
+    .download-button.downloading {
+        cursor: wait;
+    }
 
+/* メッセージ */
 .message {
     display: block;
-    flex-shrink: 0;
     min-height: 24px;
-    margin: 0 0 12px;
-    font-size: 15px;
+    margin: 8px 0;
     white-space: pre-line;
+    flex-shrink: 0;
 }
 
-    .message.error,
-    .error {
-        color: #b42318;
-        font-weight: bold;
-    }
+.error, .required {
+    color: #b42318;
+}
 
-    .message.success,
-    .success {
-        color: #246344;
-    }
-
-/* ========================================
-   6. 帳票一覧領域
-======================================== */
-
+/* 帳票一覧 */
 .report-list {
     flex: 1;
     min-height: 0;
     overflow: auto;
-    background: #f8fafc;
-    border: 1px solid #94a3b8;
+    background: #fff;
+    border: 1px solid #aaa;
 }
-
-/* ========================================
-   7. 帳票テーブル
-======================================== */
 
 .report-grid {
     width: 100%;
     min-width: 900px;
     border-collapse: separate;
     border-spacing: 0;
-    background: #f8fafc;
-    font-size: 16px;
 }
 
     .report-grid th,
     .report-grid td {
         padding: 8px 12px;
-        border: 0;
-        border-right: 1px solid #c5cbd1;
-        border-bottom: 2px solid #c5cbd1;
+        border-right: 1px solid #ccc;
+        border-bottom: 1px solid #ccc;
         vertical-align: middle;
     }
 
-    /* 最初の列だけ右線なし*/
-
-        .report-grid th:first-child,
-        .report-grid td:first-child {
-            border-right: 0;
-        }
-
-    /* ヘッダー */
-
     .report-grid th {
         position: sticky;
-        top: -1px;
-        z-index: 2;
+        top: 0;
         background: #e2e8f0;
         text-align: left;
-        white-space: nowrap;
-        border-bottom: 2px solid #b5c0ce;
+        z-index: 1;
     }
 
-    /* 行の操作状態 */
-
-    .report-grid tr:hover:not(.selected-row) {
-        background: #e8eef5;
+    .report-grid tr:hover {
+        background: #edf1f5;
     }
 
     .report-grid tr.selected-row {
         background: #dbeafe;
     }
 
+    .report-grid td:first-child,
+    .report-grid td:nth-child(2) {
+        cursor: pointer;
+    }
+
+    .report-grid th:first-child,
+    .report-grid th:nth-child(3) {
+        width: 1%;
+        white-space: nowrap;
+    }
+
+    .report-grid th:nth-child(4) {
+        width: 40%;
+    }
+
+    .report-grid td:nth-child(4) {
+        word-wrap: break-word;
+        overflow-wrap: anywhere;
+    }
+
+/* 選択欄 */
 .report-select {
     display: flex;
     align-items: center;
@@ -233,136 +175,34 @@ h1 {
 }
 
 .report-no {
-    display: flex;
-    align-items: center;
-    justify-content: center;
     width: 24px;
-    height: 20px;
     margin-right: 8px;
-    line-height: 20px;
-}
-
-/* No・チェック列 */
-
-.report-grid th:first-child {
-    width: 1%;
     text-align: center;
-    white-space: nowrap;
 }
-
-.report-grid td:first-child {
-    white-space: nowrap;
-    cursor: pointer;
-}
-
-/* タイトル */
-
-.report-grid td:nth-child(2) {
-    font-weight: bold;
-    cursor: pointer;
-}
-
-/* 抽出条件 */
-
-.report-grid th:nth-child(3) {
-    width: 1%;
-}
-
-.report-grid td:nth-child(3) {
-    white-space: nowrap;
-}
-
-/* 作成データ */
-
-.report-grid th:nth-child(4) {
-    width: 35%;
-}
-
-.report-grid td:nth-child(4) {
-    word-wrap: break-word;
-    overflow-wrap: anywhere;
-}
-
-/* ========================================
-   8. チェックボックス
-======================================== */
 
 .report-grid input[type="checkbox"] {
-    display: block;
     width: 20px;
     height: 20px;
     margin: 0;
     cursor: pointer;
 }
 
-/* ========================================
-   9. 抽出条件
-======================================== */
-
-.condition-list {
-    display: flex;
-    flex-direction: column;
+/* 抽出条件 */
+.condition-item + .condition-item {
+    margin-top: 6px;
 }
-
-.condition-item {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    margin-bottom: 6px;
-}
-
-    .condition-item:last-child {
-        margin-bottom: 0;
-    }
 
 .condition-label {
-    margin-bottom: 2px;
-    font-size: 15px;
+    display: block;
+    font-size: 14px;
 }
-
-.required {
-    color: #a12626;
-}
-
-/* ========================================
-   10. 入力欄
-======================================== */
 
 .report-grid select,
 .report-grid input[type="text"],
 .report-grid input[type="tel"] {
     width: 140px;
-    height: 34px;
-    max-width: 100%;
-    padding: 0 0 0 8px;
-    background: #fafbfc;
-    border: 1px solid #9ca9b5;
-    border-radius: 3px;
-    font-family: inherit;
-    font-size: 16px;
+    height: 32px;
+    padding: 0 6px;
+    border: 1px solid #aaa;
+    font: inherit;
 }
-
-    .report-grid select:hover,
-    .report-grid input[type="text"]:hover,
-    .report-grid input[type="tel"]:hover {
-        border-color: #356da3;
-    }
-
-    .report-grid select:disabled,
-    .report-grid input[type="text"]:disabled,
-    .report-grid input[type="tel"]:disabled {
-        background: #e8e8e8;
-        border-color: #c5cbd1;
-        color: #787f86;
-        cursor: default;
-    }
-
-    .download-button:focus,
-    .stored-button:focus,
-    .report-grid select:focus,
-    .report-grid input[type="text"]:focus,
-    .report-grid input[type="tel"]:focus,
-    .report-grid input[type="checkbox"]:focus {
-        outline: 2px solid #356da3;
-        outline-offset: 2px;
-    }

@@ -28,7 +28,7 @@ Public NotInheritable Class DownloadCommon
         Return BatchSessionPrefix & batchId
     End Function
 
-    Public Shared Sub RegisterBatch(session As HttpSessionState, batchId As String, files As Dictionary(Of String, DownloadFileInfo))
+    Public Shared Sub RegisterBatch(session As HttpSessionState, batchId As String, files As Dictionary(Of String, String))
         Dim key As String = GetSessionKey(batchId)
         session(key) = files
         session(key & CreatedAtSuffix) = DateTime.UtcNow
@@ -68,7 +68,7 @@ Public NotInheritable Class DownloadCommon
         Return "download_" & batchId & "_" & reportId
     End Function
 
-    Public Shared Function GetPhysicalName(userId As String, batchId As String, reportId As String, fileName As String) As String
+    Public Shared Function GetTempFileName(userId As String, batchId As String, reportId As String, fileName As String) As String
         If Not Regex.IsMatch(If(userId, ""), "\A[a-zA-Z0-9_-]+\z") Then
             Throw New ArgumentException("ユーザーIDが不正です。")
         End If

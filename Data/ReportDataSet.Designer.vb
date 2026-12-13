@@ -810,18 +810,12 @@ Partial Public Class ReportDataSet
         
         <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
-        Public Overloads Function AddConditionsRow(ByVal 処理ID As String, ByVal No As Short, ByVal 項目名 As String, ByVal 指定区分 As Byte, ByVal 必須区分 As Byte, ByVal 表示順 As Byte, ByVal 桁数 As Short) As ConditionsRow
+        Public Overloads Function AddConditionsRow(ByVal 処理ID As String, ByVal No As Integer, ByVal 項目名 As String, ByVal 指定区分 As Integer, ByVal 必須区分 As Integer, ByVal 表示順 As Integer, ByVal 桁数 As Integer) As ConditionsRow
             Dim rowConditionsRow As ConditionsRow = CType(Me.NewRow,ConditionsRow)
             Dim columnValuesArray() As Object = New Object() {処理ID, No, 項目名, 指定区分, 必須区分, 表示順, 桁数}
             rowConditionsRow.ItemArray = columnValuesArray
             Me.Rows.Add(rowConditionsRow)
             Return rowConditionsRow
-        End Function
-        
-        <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
-         Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
-        Public Function FindBy処理IDNo(ByVal 処理ID As String, ByVal No As Short) As ConditionsRow
-            Return CType(Me.Rows.Find(New Object() {処理ID, No}),ConditionsRow)
         End Function
         
         <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
@@ -855,26 +849,27 @@ Partial Public Class ReportDataSet
         Private Sub InitClass()
             Me.column処理ID = New Global.System.Data.DataColumn("処理ID", GetType(String), Nothing, Global.System.Data.MappingType.Element)
             MyBase.Columns.Add(Me.column処理ID)
-            Me.columnNo = New Global.System.Data.DataColumn("No", GetType(Short), Nothing, Global.System.Data.MappingType.Element)
+            Me.columnNo = New Global.System.Data.DataColumn("No", GetType(Integer), Nothing, Global.System.Data.MappingType.Element)
             MyBase.Columns.Add(Me.columnNo)
             Me.column項目名 = New Global.System.Data.DataColumn("項目名", GetType(String), Nothing, Global.System.Data.MappingType.Element)
             MyBase.Columns.Add(Me.column項目名)
-            Me.column指定区分 = New Global.System.Data.DataColumn("指定区分", GetType(Byte), Nothing, Global.System.Data.MappingType.Element)
+            Me.column指定区分 = New Global.System.Data.DataColumn("指定区分", GetType(Integer), Nothing, Global.System.Data.MappingType.Element)
             MyBase.Columns.Add(Me.column指定区分)
-            Me.column必須区分 = New Global.System.Data.DataColumn("必須区分", GetType(Byte), Nothing, Global.System.Data.MappingType.Element)
+            Me.column必須区分 = New Global.System.Data.DataColumn("必須区分", GetType(Integer), Nothing, Global.System.Data.MappingType.Element)
             MyBase.Columns.Add(Me.column必須区分)
-            Me.column表示順 = New Global.System.Data.DataColumn("表示順", GetType(Byte), Nothing, Global.System.Data.MappingType.Element)
+            Me.column表示順 = New Global.System.Data.DataColumn("表示順", GetType(Integer), Nothing, Global.System.Data.MappingType.Element)
             MyBase.Columns.Add(Me.column表示順)
-            Me.column桁数 = New Global.System.Data.DataColumn("桁数", GetType(Short), Nothing, Global.System.Data.MappingType.Element)
+            Me.column桁数 = New Global.System.Data.DataColumn("桁数", GetType(Integer), Nothing, Global.System.Data.MappingType.Element)
             MyBase.Columns.Add(Me.column桁数)
-            Me.Constraints.Add(New Global.System.Data.UniqueConstraint("Constraint1", New Global.System.Data.DataColumn() {Me.column処理ID, Me.columnNo}, true))
-            Me.column処理ID.AllowDBNull = false
+            Me.column処理ID.ReadOnly = true
             Me.column処理ID.MaxLength = 5
-            Me.columnNo.AllowDBNull = false
-            Me.column項目名.AllowDBNull = false
+            Me.columnNo.ReadOnly = true
+            Me.column項目名.ReadOnly = true
             Me.column項目名.MaxLength = 50
-            Me.column指定区分.AllowDBNull = false
-            Me.column必須区分.AllowDBNull = false
+            Me.column指定区分.ReadOnly = true
+            Me.column必須区分.ReadOnly = true
+            Me.column表示順.ReadOnly = true
+            Me.column桁数.ReadOnly = true
         End Sub
         
         <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
@@ -1148,7 +1143,11 @@ Partial Public Class ReportDataSet
          Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
         Public Property 処理ID() As String
             Get
-                Return CType(Me(Me.tableConditions.処理IDColumn),String)
+                Try 
+                    Return CType(Me(Me.tableConditions.処理IDColumn),String)
+                Catch e As Global.System.InvalidCastException
+                    Throw New Global.System.Data.StrongTypingException("テーブル 'Conditions' にある列 '処理ID' の値は DBNull です。", e)
+                End Try
             End Get
             Set
                 Me(Me.tableConditions.処理IDColumn) = value
@@ -1157,9 +1156,13 @@ Partial Public Class ReportDataSet
         
         <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
-        Public Property No() As Short
+        Public Property No() As Integer
             Get
-                Return CType(Me(Me.tableConditions.NoColumn),Short)
+                Try 
+                    Return CType(Me(Me.tableConditions.NoColumn),Integer)
+                Catch e As Global.System.InvalidCastException
+                    Throw New Global.System.Data.StrongTypingException("テーブル 'Conditions' にある列 'No' の値は DBNull です。", e)
+                End Try
             End Get
             Set
                 Me(Me.tableConditions.NoColumn) = value
@@ -1170,7 +1173,11 @@ Partial Public Class ReportDataSet
          Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
         Public Property 項目名() As String
             Get
-                Return CType(Me(Me.tableConditions.項目名Column),String)
+                Try 
+                    Return CType(Me(Me.tableConditions.項目名Column),String)
+                Catch e As Global.System.InvalidCastException
+                    Throw New Global.System.Data.StrongTypingException("テーブル 'Conditions' にある列 '項目名' の値は DBNull です。", e)
+                End Try
             End Get
             Set
                 Me(Me.tableConditions.項目名Column) = value
@@ -1179,9 +1186,13 @@ Partial Public Class ReportDataSet
         
         <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
-        Public Property 指定区分() As Byte
+        Public Property 指定区分() As Integer
             Get
-                Return CType(Me(Me.tableConditions.指定区分Column),Byte)
+                Try 
+                    Return CType(Me(Me.tableConditions.指定区分Column),Integer)
+                Catch e As Global.System.InvalidCastException
+                    Throw New Global.System.Data.StrongTypingException("テーブル 'Conditions' にある列 '指定区分' の値は DBNull です。", e)
+                End Try
             End Get
             Set
                 Me(Me.tableConditions.指定区分Column) = value
@@ -1190,9 +1201,13 @@ Partial Public Class ReportDataSet
         
         <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
-        Public Property 必須区分() As Byte
+        Public Property 必須区分() As Integer
             Get
-                Return CType(Me(Me.tableConditions.必須区分Column),Byte)
+                Try 
+                    Return CType(Me(Me.tableConditions.必須区分Column),Integer)
+                Catch e As Global.System.InvalidCastException
+                    Throw New Global.System.Data.StrongTypingException("テーブル 'Conditions' にある列 '必須区分' の値は DBNull です。", e)
+                End Try
             End Get
             Set
                 Me(Me.tableConditions.必須区分Column) = value
@@ -1201,10 +1216,10 @@ Partial Public Class ReportDataSet
         
         <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
-        Public Property 表示順() As Byte
+        Public Property 表示順() As Integer
             Get
                 Try 
-                    Return CType(Me(Me.tableConditions.表示順Column),Byte)
+                    Return CType(Me(Me.tableConditions.表示順Column),Integer)
                 Catch e As Global.System.InvalidCastException
                     Throw New Global.System.Data.StrongTypingException("テーブル 'Conditions' にある列 '表示順' の値は DBNull です。", e)
                 End Try
@@ -1216,10 +1231,10 @@ Partial Public Class ReportDataSet
         
         <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
-        Public Property 桁数() As Short
+        Public Property 桁数() As Integer
             Get
                 Try 
-                    Return CType(Me(Me.tableConditions.桁数Column),Short)
+                    Return CType(Me(Me.tableConditions.桁数Column),Integer)
                 Catch e As Global.System.InvalidCastException
                     Throw New Global.System.Data.StrongTypingException("テーブル 'Conditions' にある列 '桁数' の値は DBNull です。", e)
                 End Try
@@ -1228,6 +1243,66 @@ Partial Public Class ReportDataSet
                 Me(Me.tableConditions.桁数Column) = value
             End Set
         End Property
+        
+        <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
+        Public Function Is処理IDNull() As Boolean
+            Return Me.IsNull(Me.tableConditions.処理IDColumn)
+        End Function
+        
+        <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
+        Public Sub Set処理IDNull()
+            Me(Me.tableConditions.処理IDColumn) = Global.System.Convert.DBNull
+        End Sub
+        
+        <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
+        Public Function IsNoNull() As Boolean
+            Return Me.IsNull(Me.tableConditions.NoColumn)
+        End Function
+        
+        <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
+        Public Sub SetNoNull()
+            Me(Me.tableConditions.NoColumn) = Global.System.Convert.DBNull
+        End Sub
+        
+        <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
+        Public Function Is項目名Null() As Boolean
+            Return Me.IsNull(Me.tableConditions.項目名Column)
+        End Function
+        
+        <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
+        Public Sub Set項目名Null()
+            Me(Me.tableConditions.項目名Column) = Global.System.Convert.DBNull
+        End Sub
+        
+        <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
+        Public Function Is指定区分Null() As Boolean
+            Return Me.IsNull(Me.tableConditions.指定区分Column)
+        End Function
+        
+        <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
+        Public Sub Set指定区分Null()
+            Me(Me.tableConditions.指定区分Column) = Global.System.Convert.DBNull
+        End Sub
+        
+        <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
+        Public Function Is必須区分Null() As Boolean
+            Return Me.IsNull(Me.tableConditions.必須区分Column)
+        End Function
+        
+        <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
+        Public Sub Set必須区分Null()
+            Me(Me.tableConditions.必須区分Column) = Global.System.Convert.DBNull
+        End Sub
         
         <Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.CodeDom.Compiler.GeneratedCodeAttribute("System.Data.Design.TypedDataSetGenerator", "18.0.0.0")>  _
@@ -1660,7 +1735,9 @@ Namespace ReportDataSetTableAdapters
             Me._commandCollection(0) = New Global.System.Data.SqlClient.SqlCommand()
             Me._commandCollection(0).Connection = Me.Connection
             Me._commandCollection(0).CommandText = "SELECT                      処理ID, No, 項目名, 指定区分, 必須区分, 表示順, 桁数"&Global.Microsoft.VisualBasic.ChrW(13)&Global.Microsoft.VisualBasic.ChrW(10)&"FROM             "& _ 
-                "            T_DS"&Global.Microsoft.VisualBasic.ChrW(13)&Global.Microsoft.VisualBasic.ChrW(10)&"ORDER BY               処理ID, No"
+                "            T_DS"&Global.Microsoft.VisualBasic.ChrW(13)&Global.Microsoft.VisualBasic.ChrW(10)&"UNION ALL"&Global.Microsoft.VisualBasic.ChrW(13)&Global.Microsoft.VisualBasic.ChrW(10)&"SELECT                      処理ID, 1 AS No, '基準日' AS"& _ 
+                " 項目名, 1 AS 指定区分, 0 AS 必須区分, 2 AS 表示順, 0 AS 桁数"&Global.Microsoft.VisualBasic.ChrW(13)&Global.Microsoft.VisualBasic.ChrW(10)&"FROM                         T_MK"& _ 
+                ""&Global.Microsoft.VisualBasic.ChrW(13)&Global.Microsoft.VisualBasic.ChrW(10)&"WHERE                       (複数条件区分 = '0')"&Global.Microsoft.VisualBasic.ChrW(13)&Global.Microsoft.VisualBasic.ChrW(10)&"ORDER BY               処理ID, No"
             Me._commandCollection(0).CommandType = Global.System.Data.CommandType.Text
         End Sub
         

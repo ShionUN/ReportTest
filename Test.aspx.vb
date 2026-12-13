@@ -9,16 +9,19 @@ Public Class Test
     Private Const TestUserId As String = "user001"
     Private Const TestDepartment As String = "120"
 
-    Private ReadOnly Repository As New ReportRepository()
-
+    '帳票画面の初期化
     Protected Sub Page_Init(sender As Object, e As EventArgs) Handles Me.Init
-        ' タイムアウト後の表示では帳票を初期化しない
-        If Request.QueryString("timeout") = "1" Then
-            Return
-        End If
-
         ' 新規表示時は帳票定義・条件定義・候補キャッシュを初期化
         If Not IsPostBack Then
+            ' タイムアウト後の表示では帳票を初期化しない
+            If Request.QueryString("timeout") = "1" Then
+                ShowError("セッションの有効期限が切れました。再度メニューからアクセスしてください。")
+
+                pnlActionBar.Visible = False
+                pnlReportList.Visible = False
+                Return
+            End If
+
             Using ta As New ReportsTableAdapter()
                 Session("Reports") = ta.GetData(TestDepartment)
             End Using
@@ -27,11 +30,14 @@ Public Class Test
                 Session("Conditions") = ta.GetData()
             End Using
 
-            Session("Options") = New Dictionary(Of String, List(Of String))
+            Session("Options") = New Dictionary(Of String, DataTable)
 
-        ElseIf (Session("Reports") Is Nothing OrElse
+            Session("UserId") = TestUserId
+
+        ElseIf Session("Reports") Is Nothing OrElse
                 Session("Conditions") Is Nothing OrElse
-                Session("Options") Is Nothing) Then
+                Session("Options") Is Nothing OrElse
+                Session("UserId") Is Nothing Then
             Response.Redirect(Request.Url.AbsolutePath & "?timeout=1", True)
 
             Return
@@ -42,18 +48,7 @@ Public Class Test
         gvReports.DataBind()
     End Sub
 
-    Protected Sub Page_Load(ByVal sender As Object, ByVal e As System.EventArgs) Handles Me.Load
-        If Not IsPostBack AndAlso Request.QueryString("timeout") = "1" Then
-            lblMessage.CssClass = "message error"
-            lblMessage.Text = "セッションの有効期限が切れました。再度メニューからアクセスしてください。"
-
-            pnlActionBar.Visible = False
-            pnlReportList.Visible = False
-
-            Return
-        End If
-    End Sub
-
+    ' 帳票ごとの抽出条件入力欄の生成
     Protected Sub gvReports_RowDataBound(sender As Object, e As GridViewRowEventArgs)
         If e.Row.RowType = DataControlRowType.Header Then
             e.Row.Cells(0).Attributes("aria-label") = "選択"
@@ -63,10 +58,8 @@ Public Class Test
             Return
         End If
 
-        ' 対象帳票
-
-        Dim rowView As DataRowView = DirectCast(e.Row.DataItem, DataRowView)
-        Dim report As ReportsRow = DirectCast(rowView.Row, ReportsRow)
+        Dim drv As DataRowView = DirectCast(e.Row.DataItem, DataRowView)
+        Dim report As ReportsRow = DirectCast(drv.Row, ReportsRow)
 
         ' 複数条件区分をdata属性に設定
         e.Row.Attributes("data-multiple") = report.複数条件区分.ToString()
@@ -78,14 +71,9 @@ Public Class Test
         ' 抽出条件の配置先
         Dim ph As PlaceHolder = DirectCast(e.Row.FindControl("phConditions"), PlaceHolder)
 
-        Dim wrapper As New Panel With {
-            .CssClass = "condition-list"
-        }
+        For Each condition As ConditionsRow In GetConditions(report)
 
-        For Each def In GetConditions(report)
-
-            Dim controlId As String = "cond_" & def.No.ToString()
-            Dim inputControl As WebControl = CreateConditionControl(report, def, controlId)
+            Dim controlId As String = "cond_" & condition.No.ToString()
 
             ' 条件項目
             Dim item As New Panel With {
@@ -93,98 +81,60 @@ Public Class Test
             }
 
             ' ラベル
-            Dim caption As New Label With {
+            Dim label As New Label With {
                 .CssClass = "condition-label",
                 .AssociatedControlID = controlId,
-                .Text = Server.HtmlEncode(def.項目名) &
-                If(def.必須区分 = 1, " <span class=""required"">*</span>", "")
+                .Text = Server.HtmlEncode(condition.項目名) &
+                If(condition.必須区分 = 1, " <span class=""required"">*</span>", "")
             }
 
-            item.Controls.Add(caption)
-            item.Controls.Add(inputControl)
-
-            wrapper.Controls.Add(item)
-
+            item.Controls.Add(label)
+            item.Controls.Add(CreateConditionControl(report, condition, controlId))
+            ph.Controls.Add(item)
         Next
-
-        ph.Controls.Add(wrapper)
     End Sub
 
-    Private Function GetConditions(report As ReportsRow) As List(Of ConditionsRow)
-        Dim result As New List(Of ConditionsRow)
-
-        If report.複数条件区分 = "0" Then
-            Dim dt As New ConditionsDataTable()
-            Dim def As ConditionsRow = dt.NewConditionsRow()
-
-            def.処理ID = report.処理ID
-            def.No = 1
-            def.項目名 = "基準日"
-            def.指定区分 = 1
-            def.必須区分 = 1
-            def.表示順 = 2
-            def.桁数 = 0
-
-            result.Add(def)
-
-        Else
-            Dim conditions As ConditionsDataTable =
-                DirectCast(Session("Conditions"), ConditionsDataTable)
-
-            For Each def As ConditionsRow In conditions
-                If def.処理ID = report.処理ID Then
-                    result.Add(def)
-                End If
-            Next
-
-        End If
-
-        Return result
+    ' 対象帳票の抽出条件定義を取得
+    Private Function GetConditions(report As ReportsRow) As IEnumerable(Of ConditionsRow)
+        Dim conditions As ConditionsDataTable = DirectCast(Session("Conditions"), ConditionsDataTable)
+        Return conditions.Where(Function(c) c.処理ID = report.処理ID)
     End Function
 
-    Private Function CreateConditionControl(report As ReportsRow, def As ConditionsRow, controlId As String) As WebControl
-        Select Case def.指定区分
+    ' 抽出条件入力コントロールの生成
+    Private Function CreateConditionControl(report As ReportsRow, condition As ConditionsRow, controlId As String) As WebControl
+        Select Case condition.指定区分
             Case 1
-                ' DropDownList
-                Dim ddl As New DropDownList With {
-                    .ID = controlId
-                }
-
                 ' DDL候補値をSessionに保持し、DBへの再問い合わせを防ぐ
-                Dim cache As Dictionary(Of String, List(Of String)) =
-                    DirectCast(Session("Options"), Dictionary(Of String, List(Of String)))
-
-                Dim key As String = report.処理ID & "_" & def.No.ToString()
+                Dim cache As Dictionary(Of String, DataTable) = DirectCast(Session("Options"), Dictionary(Of String, DataTable))
+                Dim key As String = report.処理ID & "_" & condition.No.ToString()
 
                 If Not cache.ContainsKey(key) Then
-                    cache(key) = Repository.GetDistinctValues(report, def)
+                    Using ta As New ReportsTableAdapter()
+                        cache(key) = ta.GetDistinctValues(report, condition)
+                    End Using
                 End If
 
-                ' DDL候補値を設定する（基準日は表示形式のみ変更）
-                For Each value As String In cache(key)
-                    Dim text As String = value
-
-                    If def.項目名 = "基準日" AndAlso value.Length = 8 Then
-                        text = value.Insert(6, "/").Insert(4, "/")
-                    End If
-
-                    ddl.Items.Add(New ListItem(text, value))
-                Next
+                Dim ddl As New DropDownList With {
+                    .ID = controlId,
+                    .DataSource = cache(key),
+                    .DataTextField = "Text",
+                    .DataValueField = "Value"
+                }
+                ddl.DataBind()
 
                 Return ddl
 
             Case 2
-                ' TextBox
                 Dim tb As New TextBox With {
                     .ID = controlId,
-                    .MaxLength = def.桁数,
+                    .MaxLength = condition.桁数,
                     .TextMode = TextBoxMode.Phone
                 }
 
                 Return tb
 
             Case Else
-                Throw New InvalidOperationException("未対応の入力タイプです: " & def.指定区分.ToString())
+                Throw New InvalidOperationException("未対応の入力タイプです: " & condition.指定区分.ToString())
 
         End Select
     End Function
@@ -194,21 +144,21 @@ Public Class Test
         lblMessage.Text = String.Empty
         lblMessage.CssClass = "message"
 
-        Dim selectedRows As New List(Of GridViewRow)
-
-        For Each row As GridViewRow In gvReports.Rows
-            Dim chk = DirectCast(row.FindControl("chkSelect"), CheckBox)
-            If chk.Checked Then selectedRows.Add(row)
-        Next
-
-        If selectedRows.Count = 0 Then
-            ShowDownloadError("ダウンロードする帳票を選択してください。")
-            Return
-        End If
-
         Try
-            Dim reports As ReportsDataTable =
-                DirectCast(Session("Reports"), ReportsDataTable)
+            Dim errorMessage As String
+            Dim selectedRows As New List(Of GridViewRow)
+
+            For Each row As GridViewRow In gvReports.Rows
+                Dim chk As CheckBox = DirectCast(row.FindControl("chkSelect"), CheckBox)
+                If chk.Checked Then selectedRows.Add(row)
+            Next
+
+            If selectedRows.Count = 0 Then
+                ShowError("ダウンロードする帳票を選択してください。")
+                Return
+            End If
+
+            Dim reports As ReportsDataTable = DirectCast(Session("Reports"), ReportsDataTable)
 
             ' 送信前に全帳票の条件とファイル名を確認する
             Dim targets As New List(Of DownloadTarget)
@@ -217,204 +167,183 @@ Public Class Test
             For Each row As GridViewRow In selectedRows
                 Dim reportId As String = Convert.ToString(gvReports.DataKeys(row.RowIndex).Value)
                 Dim report As ReportsRow = reports.FindBy処理ID(reportId)
-                Dim conditions = GetSelectedConditions(row, report)
+                Dim conditionValues As New Dictionary(Of String, String)
 
-                If conditions Is Nothing Then Return
+                errorMessage = LoadConditionValues(row, report, conditionValues)
+                If errorMessage IsNot Nothing Then
+                    ShowError(errorMessage)
+                    Return
+                End If
 
-                Dim fileName As String = GetDownloadFileName(report, conditions)
+                Dim fileName As String = GetDownloadFileName(report, conditionValues)
                 If Not usedNames.Add(fileName) Then
-                    ShowDownloadError("ファイル名が重複しています：" & fileName)
+                    ShowError("ファイル名が重複しています：" & fileName)
                     Return
                 End If
 
                 targets.Add(New DownloadTarget With {
                     .Report = report,
-                    .Conditions = conditions,
+                    .ConditionValues = conditionValues,
                     .FileName = fileName
                 })
             Next
 
-            PrepareDownloads(targets, TestUserId) ' テスト用。本番では認証済みユーザーIDを渡す
+            errorMessage = PrepareDownloads(targets, Convert.ToString(Session("UserId")))
+
+            If errorMessage IsNot Nothing Then
+                ShowError(errorMessage)
+            End If
 
         Catch ex As Exception
             System.Diagnostics.Trace.TraceError(ex.ToString())
-            ShowDownloadError("帳票の作成に失敗しました。")
+            ShowError("ダウンロード処理に失敗しました。")
         End Try
     End Sub
 
-    Private Function GetSelectedConditions(selectedRow As GridViewRow, report As ReportsRow) As Dictionary(Of String, String)
-        Dim conditions As New Dictionary(Of String, String)
-
-        For Each def In GetConditions(report)
-
-            Dim ctrl As Control = selectedRow.FindControl("cond_" & def.No.ToString())
-
-            Dim value As String = ""
-
-            If ctrl Is Nothing Then
-                Throw New InvalidOperationException("抽出条件のコントロールが見つかりません。")
-            End If
+    ' 選択された帳票の抽出条件値を取得・検証
+    Private Function LoadConditionValues(selectedRow As GridViewRow, report As ReportsRow, conditionValues As Dictionary(Of String, String)) As String
+        For Each condition As ConditionsRow In GetConditions(report)
+            Dim ctrl As Control = selectedRow.FindControl("cond_" & condition.No.ToString())
+            Dim value As String
 
             If TypeOf ctrl Is DropDownList Then
-                value = CType(ctrl, DropDownList).SelectedValue
+                value = DirectCast(ctrl, DropDownList).SelectedValue
             ElseIf TypeOf ctrl Is TextBox Then
-                value = CType(ctrl, TextBox).Text.Trim()
+                value = DirectCast(ctrl, TextBox).Text.Trim()
+            Else
+                Throw New InvalidOperationException("抽出条件のコントロールが不正です。")
             End If
 
-            Dim errorMessage As String = ValidateCondition(def, value)
-
+            Dim errorMessage As String = ValidateCondition(condition, value)
             If errorMessage IsNot Nothing Then
-                ShowDownloadError(report.タイトル & "：" & errorMessage)
                 ctrl.Focus()
-                Return Nothing
+                Return report.タイトル & "：" & errorMessage
             End If
 
-            conditions(def.項目名) = value
+            conditionValues(condition.項目名) = value
         Next
 
-        Return conditions
+        Return Nothing
     End Function
 
-    Private Shared Function ValidateCondition(def As ConditionsRow, value As String) As String
-        ' 必須チェック
-        If def.必須区分 = 1 AndAlso String.IsNullOrWhiteSpace(value) Then
-            Return def.項目名 & "は必須です。"
-        End If
-
-        ' 未入力の任意項目はチェック不要
-        If String.IsNullOrEmpty(value) Then
+    ' 抽出条件の入力値を検証
+    Private Shared Function ValidateCondition(condition As ConditionsRow, value As String) As String
+        ' 未入力の場合は必須区分をチェック
+        If String.IsNullOrWhiteSpace(value) Then
+            If condition.必須区分 = 1 Then
+                Return condition.項目名 & "は必須です。"
+            End If
             Return Nothing
         End If
 
-        ' TextBoxのみチェック
-        If def.指定区分 = 2 Then
-            ' 最大桁数チェック
-            If value.Length > def.桁数 Then
-                Return def.項目名 & "は" &
-                   def.桁数.ToString() & "桁以内で入力してください。"
+        ' TextBoxは指定桁数以内の半角数字のみ許可する
+        If condition.指定区分 = 2 Then
+            If value.Length > condition.桁数 Then
+                Return condition.項目名 & "は" &
+                   condition.桁数.ToString() & "桁以内で入力してください。"
             End If
 
-            ' 半角数字のみ許可
             If Not System.Text.RegularExpressions.Regex.IsMatch(value, "\A[0-9]+\z") Then
-
-                Return def.項目名 & "は半角数字で入力してください。"
+                Return condition.項目名 & "は半角数字で入力してください。"
             End If
         End If
 
         Return Nothing
     End Function
 
-    Private Function GetDownloadFileName(report As ReportsRow, conditions As Dictionary(Of String, String)) As String
+    ' ダウンロードファイル名を生成
+    Private Function GetDownloadFileName(report As ReportsRow, conditionValues As Dictionary(Of String, String)) As String
         Dim parts As New List(Of String)
 
-        For Each def In GetConditions(report)
-            Dim value As String = Nothing
-
-            If conditions.TryGetValue(def.項目名, value) AndAlso
-                Not String.IsNullOrWhiteSpace(value) Then
-                parts.Add(value)
-            End If
+        For Each condition As ConditionsRow In GetConditions(report)
+            Dim value As String = conditionValues(condition.項目名)
+            If Not String.IsNullOrWhiteSpace(value) Then parts.Add(value)
         Next
 
         parts.Add(report.ファイル)
 
         Dim separator As String = If(report.複数条件区分 = "1", "_", "")
+        Dim extension As String = If(report.EXCEL種類 = 0, ".csv", ".xlsm")
 
-        Return String.Join(separator, parts) & If(report.EXCEL種類 = 0, ".csv", ".xlsm")
+        Return String.Join(separator, parts) & extension
     End Function
 
-    Private Sub PrepareDownloads(targets As List(Of DownloadTarget), userId As String)
+    ' ダウンロード準備
+    Private Function PrepareDownloads(targets As List(Of DownloadTarget), userId As String) As String
         DownloadCommon.RemoveExpiredBatches(Session)
 
         Dim batchId As String = DownloadCommon.CreateBatchId()
         Dim sessionKey As String = DownloadCommon.GetSessionKey(batchId)
 
         If Session(sessionKey) IsNot Nothing Then
-            ShowDownloadError("時間をおいて再度実行してください。")
-            Return
+            Return "時間をおいて再度実行してください。"
         End If
 
         Dim directoryPath As String = Server.MapPath(DownloadCommon.DirectoryVirtualPath)
-        Dim files As New Dictionary(Of String, DownloadFileInfo)
-        Dim reportIds As New List(Of String)
-        Dim createdPaths As New List(Of String)
-        Dim prepared As Boolean = False
+        Dim files As New Dictionary(Of String, String)
 
         Try
-            For Each target In targets
+            For Each target As DownloadTarget In targets
                 Dim reportId As String = target.Report.処理ID
-                Dim physicalName As String = DownloadCommon.GetPhysicalName(userId, batchId, reportId, target.FileName)
-                Dim filePath As String = Path.Combine(directoryPath, physicalName)
+                Dim tempFileName As String = DownloadCommon.GetTempFileName(userId, batchId, reportId, target.FileName)
+                Dim tempFilePath As String = Path.Combine(directoryPath, tempFileName)
 
-                Using fs As New FileStream(filePath, FileMode.CreateNew)
-                    createdPaths.Add(filePath)
-
-                    If Not CreateReportFile(target.Report, target.Conditions, fs) Then Return
+                Using fs As New FileStream(tempFilePath, FileMode.CreateNew)
+                    Dim errorMessage As String = CreateReportFile(target.Report, target.ConditionValues, fs)
+                    If errorMessage IsNot Nothing Then Return errorMessage
                 End Using
 
-                files.Add(reportId, New DownloadFileInfo With {
-                    .PhysicalName = physicalName,
-                    .FileName = target.FileName
-                })
-                reportIds.Add(reportId)
+                files.Add(reportId, target.FileName)
             Next
 
+            ' 全帳票の生成成功後にダウンロードを許可する
             DownloadCommon.RegisterBatch(Session, batchId, files)
+
             Dim serializer As New JavaScriptSerializer()
-            Dim script As String = "startDownloads(" & serializer.Serialize(batchId) & "," & serializer.Serialize(reportIds) & ");"
+            Dim script As String = "startDownloads(" &
+                serializer.Serialize(batchId) & "," &
+                serializer.Serialize(targets.Select(Function(t) t.Report.処理ID).ToArray()) & ");"
+
             ClientScript.RegisterStartupScript(Me.GetType(), "startDownloads", script, True)
-            prepared = True
-        Finally
-            If Not prepared Then
-                DownloadCommon.RemoveBatch(Session, batchId)
-                DownloadCommon.DeleteFiles(createdPaths)
-            End If
+            Return Nothing
+
+        Catch
+            DownloadCommon.RemoveBatch(Session, batchId)
+            Throw
         End Try
-    End Sub
+    End Function
 
-    Private Function CreateReportFile(report As ReportsRow, conditions As Dictionary(Of String, String), output As Stream) As Boolean
-
+    ' 帳票データの取得・ファイル生成
+    Private Function CreateReportFile(report As ReportsRow, conditionValues As Dictionary(Of String, String), output As Stream) As String
         ' DBから帳票データを取得
-        Dim dt As DataTable = Repository.GetReportData(report, conditions)
+        Dim dt As DataTable
+        Using ta As New ReportsTableAdapter()
+            dt = ta.GetReportData(report, conditionValues)
+        End Using
 
         ' 0件チェック
         If dt.Rows.Count = 0 Then
-            ShowDownloadError(report.タイトル & "：該当データがありません。")
-            Return False
+            Return report.タイトル & "：該当データがありません。"
         End If
 
         ' CSV／Excel生成
         If report.EXCEL種類 = 0 Then
             CsvCommon.CreateCsv(dt, output)
         Else
-            Dim templatePath As String = GetTemplatePath(report)
+            Dim templatePath As String = Server.MapPath("~/App_Data/ExcelTemplates/ABC" & report.処理ID & ".xlsm")
             ExcelCommon.CreateExcel(templatePath, dt, output)
         End If
 
-        Return True
+        Return Nothing
     End Function
 
-    Private Function GetTemplatePath(report As ReportsRow) As String
-        If report.EXCEL種類 = 0 Then
-            Throw New InvalidOperationException("CSV帳票にテンプレートはありません。")
-        End If
-
-        Dim extension As String = If(report.EXCEL種類 = 0, ".csv", ".xlsm")
-        Dim templateName As String = "ABC" & report.処理ID & extension
-        Dim templatePath As String = Server.MapPath("~/App_Data/ExcelTemplates/" & templateName)
-
-        If Not File.Exists(templatePath) Then
-            Throw New FileNotFoundException("Excelテンプレートが見つかりません。", templatePath)
-        End If
-
-        Return templatePath
-    End Function
-
-    Private Sub ShowDownloadError(message As String)
+    ' エラーメッセージ表示
+    Private Sub ShowError(message As String)
         lblMessage.CssClass = "message error"
         lblMessage.Text = Server.HtmlEncode(message)
     End Sub
 
+    ' ストアド実行ボタン
     Protected Sub btnExecProc_Click(sender As Object, e As EventArgs)
 
     End Sub
@@ -422,7 +351,7 @@ Public Class Test
     ' ダウンロード対象（画面内でのみ使用）
     Private Class DownloadTarget
         Public Property Report As ReportsRow
-        Public Property Conditions As Dictionary(Of String, String)
+        Public Property ConditionValues As Dictionary(Of String, String)
         Public Property FileName As String
     End Class
 
