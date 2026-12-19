@@ -127,9 +127,14 @@ h1 {
     .report-grid td {
         padding: 8px 12px;
         border-right: 1px solid #ccc;
-        border-bottom: 1px solid #ccc;
+        border-bottom: 2px solid #ccc;
         vertical-align: middle;
     }
+
+        .report-grid th:first-child,
+        .report-grid td:first-child {
+            border-right: none;
+        }
 
     .report-grid th {
         position: sticky;
@@ -164,7 +169,6 @@ h1 {
 
     .report-grid td:nth-child(4) {
         word-wrap: break-word;
-        overflow-wrap: anywhere;
     }
 
 /* 選択欄 */
@@ -185,6 +189,11 @@ h1 {
     height: 20px;
     margin: 0;
     cursor: pointer;
+}
+
+/* 帳票タイトル */
+.report-title {
+    font-weight: bold;
 }
 
 /* 抽出条件 */

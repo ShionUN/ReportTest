@@ -2,7 +2,7 @@
     var grid = document.getElementById('gvReports');
     if (!grid) return;
 
-    var rows = grid.getElementsByTagName('tr');
+    var rows = grid.rows;
 
     for (var i = 1; i < rows.length; i++) {
         var row = rows[i];
@@ -10,27 +10,21 @@
         if (!filenameElement) continue;
 
         var filename = filenameElement.getAttribute('data-filename') || '';
-        var items = row.querySelectorAll('.condition-item');
         var prefix = '';
 
         if (row.getAttribute('data-multiple') !== '1') {
             // 単一条件：基準日の選択値を表示
-            var ddl = items[0].querySelector('select');
+            var ddl = row.querySelector('.condition-item select');
 
             if (ddl) {
                 prefix = ddl.value;
             }
         } else {
-            // 複数条件：必須項目名を角括弧で表示
-            for (var j = 0; j < items.length; j++) {
-                var label = items[j].querySelector('.condition-label');
-                if (!label) continue;
+            // 複数条件：項目名を角括弧で表示
+            var labels = row.querySelectorAll('.condition-label');
 
-                if (label.textContent.indexOf('*') === -1) continue;
-
-                var name = label.textContent.trim().replace(/\s*\*$/, '');
-
-                prefix += '[' + name + ']';
+            for (var j = 0; j < labels.length; j++) {
+                prefix += '[' + labels[j].textContent.trim().replace(/\s*\*$/, '') + ']';
             }
         }
 
@@ -42,60 +36,49 @@ function updateSelectionSummary() {
     var grid = document.getElementById('gvReports');
     if (!grid) return;
     var summary = document.getElementById('selectionSummary');
-    var rows = grid.getElementsByTagName('tr');
+    var rows = grid.rows;
     var selected = [];
 
     for (var i = 1; i < rows.length; i++) {
         var row = rows[i];
         var checkbox = row.querySelector('input[type="checkbox"]');
-        var checked = checkbox && checkbox.checked;
 
-        if (checked) {
+        if (checkbox && checkbox.checked) {
             row.classList.add('selected-row');
+            selected.push(row);
         } else {
             row.classList.remove('selected-row');
         }
+    }
 
-        if (!checked) continue;
+    // ダウンロードボタン：選択がない場合は無効化
+    document.getElementById('btnDownload').disabled = selected.length === 0;
 
-        var title = row.querySelector('.report-title').textContent.trim();
+    if (selected.length === 0) {
+        summary.textContent = 'ダウンロードする帳票を選択してください。';
+    } else if (selected.length === 1) {
+        var title = selected[0].querySelector('.report-title').textContent.trim();
+        var items = selected[0].querySelectorAll('.condition-item');
         var conditions = [];
-        var items = row.querySelectorAll('.condition-item');
 
         for (var j = 0; j < items.length; j++) {
-            var item = items[j];
-            var label = item.querySelector('.condition-label');
-            var control = item.querySelector('select, input[type="text"], input[type="tel"]');
-
+            var label = items[j].querySelector('.condition-label');
+            var control = items[j].querySelector('select, input[type="text"], input[type="tel"]');
             if (!label || !control) continue;
 
             var name = label.textContent.trim().replace(/\s*\*$/, '');
             var value = control.value;
 
-            if (control.tagName.toLowerCase() === 'select') {
+            if (control.tagName === 'SELECT' && value !== '') {
                 value = control.selectedIndex >= 0 ? control.options[control.selectedIndex].text : '';
-
-                if (control.value === '') {
-                    value = '';
-                }
             }
 
             conditions.push(name + '：' + value);
         }
 
-        selected.push({ title: title, conditions: conditions });
-    }
-
-    var btnDownload = document.getElementById('btnDownload');
-    if (selected.length === 0) {
-        summary.textContent = 'ダウンロードする帳票を選択してください。';
-        btnDownload.disabled = true;
-    } else if (selected.length === 1) {
-        summary.textContent = '選択帳票：' + selected[0].title + '（' + selected[0].conditions.join('、') + '）';
-        btnDownload.disabled = false;
+        summary.textContent = '選択帳票：' + title + '（' + conditions.join('、') + '）';
     } else {
         summary.textContent = '選択帳票：' + selected.length + '件';
-        btnDownload.disabled = false;
     }
 }
 
@@ -116,7 +99,8 @@ function setDownloadState(active, label) {
 
     button.value = label;
 
-    document.getElementById('btnExecProc').disabled = active;
+    var btnExecProc = document.getElementById('btnExecProc');
+    if (btnExecProc) btnExecProc.disabled = active;
 }
 
 function preventDoubleDownload() {
@@ -125,6 +109,9 @@ function preventDoubleDownload() {
     var msg = document.getElementById('lblMessage');
     msg.textContent = '';
     msg.className = 'message';
+
+    document.getElementById('hidScrollTop').value =
+        document.getElementById('pnlReportList').scrollTop;
 
     setDownloadState(true, '帳票作成中...');
 
@@ -171,7 +158,7 @@ function downloadReport(batchId, reportId, callback) {
 }
 
 function waitForDownload(cookieName, callback) {
-    var startTime = new Date().getTime();
+    var startTime = Date.now();
 
     function checkStatus() {
         var status = getCookie(cookieName);
@@ -182,7 +169,7 @@ function waitForDownload(cookieName, callback) {
         } else if (status === 'error') {
             deleteCookie(cookieName);
             callback('ダウンロードに失敗しました。');
-        } else if (new Date().getTime() - startTime >= DOWNLOAD_TIMEOUT) {
+        } else if (Date.now() - startTime >= DOWNLOAD_TIMEOUT) {
             deleteCookie(cookieName);
             callback('ダウンロードの応答がタイムアウトしました。');
         } else {
@@ -219,28 +206,22 @@ function getCookie(name) {
 }
 
 function deleteCookie(name) {
-    document.cookie = name
-        + '=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    document.cookie = name + '=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
 }
 
 document.addEventListener('DOMContentLoaded', function () {
     var grid = document.getElementById('gvReports');
-
     if (!grid) return;
 
     grid.addEventListener('change', function (e) {
         updateSelectionSummary();
 
-        if (e.target.tagName.toLowerCase() === 'select') {
+        if (e.target.tagName === 'SELECT') {
             updateOutputFileNames();
         }
     });
 
-    grid.addEventListener('input', function (e) {
-        if (e.target.type === 'text' || e.target.type === 'tel') {
-            updateSelectionSummary();
-        }
-    });
+    grid.addEventListener('input', updateSelectionSummary);
 
     var cells = grid.querySelectorAll('td:first-child, td:nth-child(2)');
 
@@ -258,4 +239,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     updateSelectionSummary();
     updateOutputFileNames();
+
+    // スクロール位置の復元
+    document.getElementById('pnlReportList').scrollTop =
+        Number(document.getElementById('hidScrollTop').value);
 });

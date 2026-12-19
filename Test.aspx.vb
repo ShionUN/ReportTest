@@ -13,15 +13,6 @@ Public Class Test
     Protected Sub Page_Init(sender As Object, e As EventArgs) Handles Me.Init
         ' 新規表示時は帳票定義・条件定義・候補キャッシュを初期化
         If Not IsPostBack Then
-            ' タイムアウト後の表示では帳票を初期化しない
-            If Request.QueryString("timeout") = "1" Then
-                ShowError("セッションの有効期限が切れました。再度メニューからアクセスしてください。")
-
-                pnlActionBar.Visible = False
-                pnlReportList.Visible = False
-                Return
-            End If
-
             Using ta As New ReportsTableAdapter()
                 Session("Reports") = ta.GetData(TestDepartment)
             End Using
@@ -38,14 +29,18 @@ Public Class Test
                 Session("Conditions") Is Nothing OrElse
                 Session("Options") Is Nothing OrElse
                 Session("UserId") Is Nothing Then
-            Response.Redirect(Request.Url.AbsolutePath & "?timeout=1", True)
+            Response.Redirect("~/Timeout.aspx", True)
 
-            Return
         End If
 
         ' Initで毎回同じ構成を生成し、ポストバック値の復元に間に合わせる。
         gvReports.DataSource = Session("Reports")
         gvReports.DataBind()
+    End Sub
+
+    Protected Sub Page_Load(sender As Object, e As EventArgs) Handles Me.Load
+        ' ストアド実行ボタンの表示制御（テスト用）
+        btnExecProc.Visible = (TestDepartment = "120")
     End Sub
 
     ' 帳票ごとの抽出条件入力欄の生成
@@ -110,7 +105,7 @@ Public Class Test
 
                 If Not cache.ContainsKey(key) Then
                     Using ta As New ReportsTableAdapter()
-                        cache(key) = ta.GetDistinctValues(report, condition)
+                        cache(key) = ta.GetDdlValues(report, condition)
                     End Using
                 End If
 
@@ -230,7 +225,7 @@ Public Class Test
     Private Shared Function ValidateCondition(condition As ConditionsRow, value As String) As String
         ' 未入力の場合は必須区分をチェック
         If String.IsNullOrWhiteSpace(value) Then
-            If condition.必須区分 = 1 Then
+            If condition.必須区分 = 1 OrElse condition.項目名 = "基準日" Then
                 Return condition.項目名 & "は必須です。"
             End If
             Return Nothing
@@ -270,12 +265,9 @@ Public Class Test
 
     ' ダウンロード準備
     Private Function PrepareDownloads(targets As List(Of DownloadTarget), userId As String) As String
-        DownloadCommon.RemoveExpiredBatches(Session)
-
         Dim batchId As String = DownloadCommon.CreateBatchId()
-        Dim sessionKey As String = DownloadCommon.GetSessionKey(batchId)
 
-        If Session(sessionKey) IsNot Nothing Then
+        If Convert.ToString(Session("DownloadBatchId")) = batchId Then
             Return "時間をおいて再度実行してください。"
         End If
 

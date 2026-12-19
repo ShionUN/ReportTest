@@ -1,0 +1,25 @@
+﻿<%@ Master Language="VB" AutoEventWireup="false" CodeBehind="Site.master.vb" Inherits="WebT1.Site" %>
+
+<!DOCTYPE html>
+
+<html lang="ja">
+<head runat="server">
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+    <title>帳票出力システム</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+    <form id="form1" runat="server">
+        <div class="page-layout">
+            <header class="header">
+                <div class="header-inner">
+                    <h1>帳票出力システム</h1>
+                </div>
+            </header>
+            <main class="main">
+                <asp:ContentPlaceHolder ID="MainContent" runat="server" />
+            </main>
+        </div>
+    </form>
+</body>
+</html>

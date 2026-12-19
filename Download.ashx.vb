@@ -7,8 +7,8 @@ Public Class Download
     Public Sub ProcessRequest(context As HttpContext) _
         Implements IHttpHandler.ProcessRequest
 
-        Dim request = context.Request
-        Dim response = context.Response
+        Dim request As HttpRequest = context.Request
+        Dim response As HttpResponse = context.Response
 
         Dim batchId As String = request.QueryString("batch")
         Dim reportId As String = request.QueryString("report")
@@ -26,14 +26,13 @@ Public Class Download
         response.Cache.SetNoStore()
 
         ' Sessionからダウンロード情報を取得
-        Dim sessionKey As String = DownloadCommon.GetSessionKey(batchId)
-        Dim files As Dictionary(Of String, String) = TryCast(context.Session(sessionKey), Dictionary(Of String, String))
-
+        Dim files As Dictionary(Of String, String) = TryCast(context.Session("DownloadFiles"), Dictionary(Of String, String))
         Dim fileName As String = Nothing
 
         ' ダウンロード権限チェック
-        If files Is Nothing OrElse
-           Not files.TryGetValue(reportId, fileName) Then
+        If batchId <> Convert.ToString(context.Session("DownloadBatchId")) OrElse
+            files Is Nothing OrElse
+            Not files.TryGetValue(reportId, fileName) Then
 
             SetDownloadError(context, batchId, reportId, 403)
             Return
